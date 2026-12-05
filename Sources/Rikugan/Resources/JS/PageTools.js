@@ -645,11 +645,37 @@ html::-webkit-scrollbar { background: #222; }`;
       const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(current);
       findSelection = current;
     }
-    if (current) {
-      const rect = current.getBoundingClientRect();
-      if (rect.top < 80 || rect.bottom > innerHeight - 80) window.scrollBy({ top: rect.top - innerHeight / 3, behavior: 'smooth' });
-    }
+    if (current) findReveal(current);
     return { count: found.ranges.length, index: found.index };
+  };
+  // Brings a match into view. Many apps (ChatGPT and other chat UIs) scroll an inner element rather
+  // than the window, so every scrollable ancestor is scrolled first, innermost out, then the window.
+  const findReveal = (range) => {
+    const scrollable = (el) => {
+      const cs = getComputedStyle(el);
+      const y = /(auto|scroll|overlay)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 1;
+      const x = /(auto|scroll|overlay)/.test(cs.overflowX) && el.scrollWidth > el.clientWidth + 1;
+      return y || x;
+    };
+    const start = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement;
+    const root = document.scrollingElement || document.documentElement;
+    let moved = false;
+    for (let el = start && start.parentElement; el && el !== root && el !== document.body; el = el.parentElement) {
+      if (!scrollable(el)) continue;
+      const box = el.getBoundingClientRect(), r = range.getBoundingClientRect();
+      const top = box.top + el.clientTop, left = box.left + el.clientLeft;
+      const margin = Math.min(80, el.clientHeight / 4);
+      if (r.top < top + margin || r.bottom > top + el.clientHeight - margin) {
+        el.scrollTop += r.top - top - el.clientHeight / 3; moved = true;
+      }
+      if (r.left < left || r.right > left + el.clientWidth) {
+        el.scrollLeft += r.left - left - el.clientWidth / 2; moved = true;
+      }
+    }
+    const rect = range.getBoundingClientRect();
+    if (rect.top < 80 || rect.bottom > innerHeight - 80) {
+      window.scrollBy({ top: rect.top - innerHeight / 3, behavior: moved ? 'auto' : 'smooth' });
+    }
   };
   const findClear = () => {
     if (hasHighlights()) { CSS.highlights.delete('rikugan-find'); CSS.highlights.delete('rikugan-find-current'); }

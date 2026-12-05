@@ -297,6 +297,18 @@ struct ScriptEditorSheet: View {
 /// Install confirmation page shown when opening a `.user.js` (spec §6.1).
 struct UserscriptInstallSheet: View {
     @EnvironmentObject private var installer: UserscriptInstallCoordinator
+
+    /// What confirming does to the script it replaces; its data is kept in every case.
+    static func replaceNote(new meta: UserScriptMetadata, existing: InstalledUserScript) -> String {
+        let renamed = existing.metadata.name != meta.name ? "（原名「\(existing.metadata.name)」）" : ""
+        let action: String
+        switch MetadataParser.compareVersions(meta.version, existing.metadata.version) {
+        case .orderedDescending: action = "将更新已安装的脚本\(renamed)：v\(existing.metadata.version) → v\(meta.version)"
+        case .orderedAscending: action = "将把已安装的脚本\(renamed)降级：v\(existing.metadata.version) → v\(meta.version)"
+        case .orderedSame: action = "将以 v\(meta.version) 覆盖已安装的同版本脚本\(renamed)"
+        }
+        return action + "。已保存的数据、启用状态和排序会保留。"
+    }
     @State private var installing = false
     @State private var error: String?
     @State private var showSource = false
@@ -315,7 +327,7 @@ struct UserscriptInstallSheet: View {
                         if let url = pending.sourceURL { LinkRow(title: "来源", value: url.absoluteString) }
                     } footer: {
                         if let existing = pending.existing {
-                            Text("将\(MetadataParser.compareVersions(meta.version, existing.metadata.version) == .orderedDescending ? "更新" : "重新安装")已安装的 v\(existing.metadata.version)。")
+                            Text(Self.replaceNote(new: meta, existing: existing))
                         }
                     }
                     if !pending.result.issues.isEmpty {

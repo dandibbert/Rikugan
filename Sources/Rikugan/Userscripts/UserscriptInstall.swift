@@ -63,14 +63,17 @@ import SwiftUI
         guard let pending else { return }
         if let error = pending.result.firstError { throw RikuganError(error) }
         let deps = try await UserscriptDependencies.fetch(for: pending.result.metadata)
+        // Looked up again: the list may have changed while the sheet was open.
+        let isUpdate = store.existingIndex(for: pending.result.metadata) != nil
         let script = try store.install(source: pending.source, sourceURL: pending.sourceURL?.absoluteString,
                                        requires: deps.requires, resources: deps.resources, enabled: enabled)
         self.pending = nil
         let matching = TabRegistry.shared.allTabs.filter { $0.webView?.url.map(script.metadata.matches) ?? false }
+        let done = isUpdate ? "已更新「\(script.name)」 v\(script.metadata.version)" : "已安装「\(script.name)」"
         if matching.isEmpty {
-            ToastCenter.shared.show("已安装「\(script.name)」", symbol: "checkmark.circle")
+            ToastCenter.shared.show(done, symbol: "checkmark.circle")
         } else {
-            ToastCenter.shared.show("已安装「\(script.name)」", symbol: "checkmark.circle", actionTitle: "刷新匹配网页") {
+            ToastCenter.shared.show(done, symbol: "checkmark.circle", actionTitle: "刷新匹配网页") {
                 for tab in matching { tab.reload() }
             }
         }

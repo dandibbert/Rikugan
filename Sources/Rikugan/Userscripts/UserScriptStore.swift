@@ -109,9 +109,30 @@ struct BuiltUserScript {
         return script
     }
 
-    /// Same name + namespace replaces the existing script (Tampermonkey semantics).
+    /// Same name + namespace replaces the existing script (Tampermonkey semantics). Failing that,
+    /// a script with the same @updateURL / @downloadURL is the same script under a new name. The
+    /// replaced script keeps its id, so its stored values, enabled state and position stay.
     func existingIndex(for metadata: UserScriptMetadata) -> Int? {
-        scripts.firstIndex { $0.metadata.name == metadata.name && $0.metadata.namespace == metadata.namespace }
+        if let index = scripts.firstIndex(where: { $0.metadata.name == metadata.name && $0.metadata.namespace == metadata.namespace }) {
+            return index
+        }
+        let urls = Set([metadata.updateURL, metadata.downloadURL].compactMap(Self.normalizedUpdateURL))
+        guard !urls.isEmpty else { return nil }
+        let candidates = scripts.indices.filter { index in
+            let meta = scripts[index].metadata
+            return !urls.isDisjoint(with: [meta.updateURL, meta.downloadURL].compactMap(Self.normalizedUpdateURL))
+        }
+        // Several scripts sharing one URL: not a safe guess, install as new.
+        return candidates.count == 1 ? candidates[0] : nil
+    }
+
+    private static func normalizedUpdateURL(_ value: String?) -> String? {
+        guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty,
+              var parts = URLComponents(string: value), parts.host != nil else { return nil }
+        parts.scheme = parts.scheme?.lowercased()
+        parts.host = parts.host?.lowercased()
+        parts.fragment = nil
+        return parts.string
     }
 
     /// Replaces the source; with `dependencies` the @require / @resource contents are replaced in
