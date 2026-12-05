@@ -29,10 +29,17 @@ struct PageMenuButton: View {
             if !tab.isHome {
                 Section {
                     Menu { pageTools } label: { Label("网页工具", icon: "wrench.and.screwdriver") }
-                    // No running-script count here: with larger text even a short suffix wraps the
-                    // title to two lines, and iOS then sizes the menu too short and cuts off its top
-                    // row. The "用户脚本" row inside shows the count.
-                    Menu { addOns } label: { Label("脚本 / 扩展 / 拦截", icon: "puzzlepiece.extension") }
+                    // The running-script count is a badge on the icon, not part of the title: the
+                    // menu has a maximum height that its rows fill exactly at larger text sizes, so a
+                    // title that wraps makes it scroll and cuts off the top row.
+                    Menu { addOns } label: {
+                        if !tab.injectedScripts.isEmpty, let badged = Icons.badged("puzzlepiece.extension", count: tab.injectedScripts.count) {
+                            Label { Text("脚本 / 扩展 / 拦截") } icon: { Image(uiImage: badged) }
+                                .accessibilityLabel("脚本 / 扩展 / 拦截，\(tab.injectedScripts.count) 个脚本运行中")
+                        } else {
+                            Label("脚本 / 扩展 / 拦截", icon: "puzzlepiece.extension")
+                        }
+                    }
                     Menu { mediaAndFiles } label: {
                         Label("媒体与文件" + (tab.sniffedMedia.isEmpty ? "" : "（\(tab.sniffedMedia.count)）"), icon: "play.rectangle.on.rectangle")
                     }

@@ -26,6 +26,37 @@ enum Icons {
     }
 }
 
+extension Icons {
+    /// `name` with a small count badge in its top-right corner, the size of the plain icon, so a
+    /// menu row can show a count without a longer (and possibly wrapping) title. The badge and its
+    /// knocked-out digits are one template image, so it takes the menu's tint like other icons.
+    static func badged(_ name: String, count: Int) -> UIImage? {
+        let config = UIImage.SymbolConfiguration(textStyle: .body)
+        guard let base = uiImage(name, configuration: config) else { return nil }
+        let size = base.size
+        let text = (count > 9 ? "9+" : "\(count)") as NSString
+        let font = UIFont.systemFont(ofSize: max(8, size.height * 0.45), weight: .bold)
+        let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: UIColor.black]
+        let textSize = text.size(withAttributes: attributes)
+        let height = ceil(textSize.height)
+        let badge = CGRect(x: size.width - max(height, textSize.width + height * 0.4), y: 0,
+                           width: max(height, textSize.width + height * 0.4), height: height)
+        let image = UIGraphicsImageRenderer(size: size).image { context in
+            let cg = context.cgContext
+            base.withTintColor(.black, renderingMode: .alwaysOriginal).draw(in: CGRect(origin: .zero, size: size))
+            // Gap around the badge, the badge, then the digits cut out of it.
+            cg.setBlendMode(.clear)
+            UIBezierPath(roundedRect: badge.insetBy(dx: -1.5, dy: -1.5), cornerRadius: height / 2 + 1.5).fill()
+            cg.setBlendMode(.normal)
+            UIColor.black.setFill()
+            UIBezierPath(roundedRect: badge, cornerRadius: height / 2).fill()
+            cg.setBlendMode(.destinationOut)
+            text.draw(at: CGPoint(x: badge.midX - textSize.width / 2, y: badge.midY - textSize.height / 2), withAttributes: attributes)
+        }
+        return image.withRenderingMode(.alwaysTemplate)
+    }
+}
+
 extension Image {
     /// An icon by SF Symbol name, drawn from Rikugan's icon set when it has one.
     init(icon name: String) {
