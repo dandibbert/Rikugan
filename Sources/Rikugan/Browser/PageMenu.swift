@@ -29,11 +29,10 @@ struct PageMenuButton: View {
             if !tab.isHome {
                 Section {
                     Menu { pageTools } label: { Label("网页工具", icon: "wrench.and.screwdriver") }
-                    // Kept to one line: a title that wraps makes iOS size the menu too short and
-                    // cut off its top row. The submenu says what the count is.
-                    Menu { addOns } label: {
-                        Label("脚本 / 扩展 / 拦截" + (tab.injectedScripts.isEmpty ? "" : "（\(tab.injectedScripts.count)）"), icon: "puzzlepiece.extension")
-                    }
+                    // No running-script count here: with larger text even a short suffix wraps the
+                    // title to two lines, and iOS then sizes the menu too short and cuts off its top
+                    // row. The "用户脚本" row inside shows the count.
+                    Menu { addOns } label: { Label("脚本 / 扩展 / 拦截", icon: "puzzlepiece.extension") }
                     Menu { mediaAndFiles } label: {
                         Label("媒体与文件" + (tab.sniffedMedia.isEmpty ? "" : "（\(tab.sniffedMedia.count)）"), icon: "play.rectangle.on.rectangle")
                     }
