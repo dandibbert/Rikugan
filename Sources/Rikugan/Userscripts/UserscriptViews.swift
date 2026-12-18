@@ -108,16 +108,6 @@ struct UserscriptManagerView: View {
                 .listRowBackground(Color.clear)
             } else {
                 Section {
-                    Picker("筛选", selection: $filter) {
-                        ForEach(Filter.allCases) { Text("\($0.rawValue) \(count($0))").tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .selectionDisabled()
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
-                }
-
-                Section {
                     if visible.isEmpty {
                         Group {
                             if query.isEmpty {
@@ -151,6 +141,12 @@ struct UserscriptManagerView: View {
                     }
                     .onMove(perform: canReorder ? move : nil)
                 } header: {
+                    VStack(spacing: 18) {
+                        Picker("筛选", selection: $filter) {
+                            ForEach(Filter.allCases) { Text("\($0.rawValue) \(count($0))").tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        .padding(.horizontal, -4)
                     HStack {
                         Text(headerText)
                         Spacer()
@@ -164,6 +160,7 @@ struct UserscriptManagerView: View {
                                 Image(systemName: "chevron.up.chevron.down").imageScale(.small)
                             }
                         }
+                    }
                     }
                     .textCase(nil)
                 } footer: {
@@ -196,6 +193,7 @@ struct UserscriptManagerView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .contentMargins(.top, 4, for: .scrollContent)
         .environment(\.editMode, $editMode)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索名称、描述或网站")
         .navigationTitle("用户脚本")

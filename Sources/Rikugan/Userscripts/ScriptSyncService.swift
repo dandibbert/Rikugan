@@ -552,7 +552,8 @@ private struct SyncStatusRow: View {
                     Text(subtitle)
                         .font(.footnote)
                         .foregroundStyle(mood == .error ? Color.red : Color.secondary)
-                        .lineLimit(3)
+                        .lineLimit(mood == .error ? 3 : 1)
+                        .minimumScaleFactor(0.85)
                 }
                 Spacer(minLength: 8)
                 syncButton
