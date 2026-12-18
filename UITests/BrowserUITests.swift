@@ -70,6 +70,41 @@ final class BrowserUITests: XCTestCase {
     /// Real third-party extensions: produces a report; incompatibilities are data, not failures.
     func testRealExtensionCompatReport() throws { runSuite("compat", timeout: 900, requirePass: false) }
 
+    /// Screenshots of the script list, script sync and conflict pages with sample data, for design
+    /// review. Written to RIKUGAN_SHOT_DIR (CI uploads them) and attached to the result bundle.
+    func testDesignScreenshots() throws {
+        let directory = URL(fileURLWithPath: ProcessInfo.processInfo.environment["RIKUGAN_SHOT_DIR"] ?? NSTemporaryDirectory())
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+        func shoot(_ screen: String, _ name: String, dark: Bool = false, wait: UInt32 = 4, then: ((XCUIApplication) -> Void)? = nil) {
+            let app = XCUIApplication()
+            app.launchArguments = ["-RikuganDesignPreview", screen] + (dark ? ["-RikuganDesignDark"] : [])
+            app.launch()
+            sleep(wait)
+            then?(app)
+            let shot = app.screenshot()
+            try? shot.pngRepresentation.write(to: directory.appendingPathComponent(name + ".png"))
+            let attachment = XCTAttachment(screenshot: shot)
+            attachment.name = name
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            app.terminate()
+        }
+
+        shoot("scripts", "1-scripts")
+        shoot("scripts", "2-scripts-select") { app in
+            let select = app.buttons["选择"]
+            if select.waitForExistence(timeout: 5) { select.tap() }
+            sleep(1)
+            for index in [2, 4, 8] where index < app.cells.count { app.cells.element(boundBy: index).tap() }
+            sleep(1)
+        }
+        shoot("scripts", "3-scripts-dark", dark: true)
+        shoot("sync", "4-sync", wait: 10)
+        shoot("sync", "5-sync-dark", dark: true, wait: 10)
+        shoot("conflict", "6-conflict")
+    }
+
     func testBasicBrowsingUI() throws {
         let app = XCUIApplication()
         app.launch()

@@ -249,3 +249,31 @@ final class ScriptCatSyncTests: XCTestCase {
         XCTAssertTrue(cloud.files.keys.filter { $0.hasSuffix(".user.js") }.isEmpty)
     }
 }
+
+final class LineDiffTests: XCTestCase {
+    func testMergedOrderAndNumbers() {
+        let old = "a\nb\nc\nd"
+        let new = "a\nB\nc\nd\ne"
+        let merged = LineDiff.merged(old: old, new: new)
+        XCTAssertEqual(merged.map(\.kind), [.same, .removed, .added, .same, .same, .added])
+        XCTAssertEqual(merged[1], LineDiff.Line(kind: .removed, number: 2, text: "b"))
+        XCTAssertEqual(merged[2], LineDiff.Line(kind: .added, number: 2, text: "B"))
+        XCTAssertEqual(merged[5], LineDiff.Line(kind: .added, number: 5, text: "e"))
+    }
+
+    func testHunksKeepContextAndMergeNearbyChanges() {
+        let old = (1...30).map { "line \($0)" }.joined(separator: "\n")
+        var lines = (1...30).map { "line \($0)" }
+        lines[4] = "changed 5"; lines[6] = "changed 7"; lines[25] = "changed 26"
+        let result = LineDiff.diff(old: old, new: lines.joined(separator: "\n"), context: 2)
+        XCTAssertEqual(result.added, 3)
+        XCTAssertEqual(result.removed, 3)
+        XCTAssertEqual(result.hunks.count, 2)
+        XCTAssertEqual(result.hunks[0].oldStart, 3)
+        XCTAssertEqual(result.hunks[1].oldStart, 24)
+    }
+
+    func testIdenticalTextsHaveNoHunks() {
+        XCTAssertEqual(LineDiff.diff(old: "x\ny", new: "x\ny"), LineDiff.Result(hunks: [], added: 0, removed: 0))
+    }
+}

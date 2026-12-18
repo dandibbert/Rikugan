@@ -33,20 +33,12 @@ struct UserscriptManagerView: View {
     // MARK: Finding and filtering
 
     enum Filter: String, CaseIterable, Identifiable {
-        case all = "全部", enabled = "已启用", disabled = "已停用", localOnly = "不参与同步"
+        case all = "全部", enabled = "已启用", disabled = "已停用"
         var id: String { rawValue }
     }
     enum Sort: String, CaseIterable, Identifiable {
         case order = "注入顺序", name = "名称", updated = "最近更新", installed = "最近安装"
         var id: String { rawValue }
-        var icon: String {
-            switch self {
-            case .order: return "list.number"
-            case .name: return "textformat"
-            case .updated: return "clock.arrow.circlepath"
-            case .installed: return "calendar"
-            }
-        }
     }
 
     @ObservedObject private var sync = ScriptSyncService.shared
@@ -64,21 +56,16 @@ struct UserscriptManagerView: View {
         case .all: return store.scripts.count
         case .enabled: return store.scripts.filter(\.enabled).count
         case .disabled: return store.scripts.filter { !$0.enabled }.count
-        case .localOnly:
-            let excluded = sync.state().localOnly
-            return store.scripts.filter { excluded.contains($0.id) }.count
         }
     }
 
     private var visible: [InstalledUserScript] {
-        let excluded = filter == .localOnly ? sync.state().localOnly : []
         let terms = query.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
         var list = store.scripts.filter { script in
             switch filter {
             case .all: break
             case .enabled: if !script.enabled { return false }
             case .disabled: if script.enabled { return false }
-            case .localOnly: if !excluded.contains(script.id) { return false }
             }
             guard !terms.isEmpty else { return true }
             let meta = script.metadata
@@ -99,63 +86,89 @@ struct UserscriptManagerView: View {
     private var canReorder: Bool { sort == .order && filter == .all && query.isEmpty }
     private func move(_ source: IndexSet, _ destination: Int) { store.move(from: source, to: destination) }
 
+    private var headerText: String {
+        if selecting { return selection.isEmpty ? "选择脚本" : "已选择 \(selection.count) 个" }
+        let count = query.isEmpty && filter == .all ? "\(store.scripts.count) 个脚本" : "\(visible.count) 个"
+        let config = sync.config()
+        if config.enabled, let last = sync.state().lastSyncAt {
+            return count + " · " + last.formatted(.relative(presentation: .named)) + "已同步"
+        }
+        return count
+    }
+
     var body: some View {
         let visible = self.visible
         List(selection: $selection) {
             if store.scripts.isEmpty {
-                Section {
-                    VStack(spacing: 12) {
-                        Image(systemName: "curlybraces.square")
-                            .font(.system(size: 44, weight: .light))
-                            .foregroundStyle(.tint)
-                        Text("还没有用户脚本").font(.headline)
-                        Text("打开任何 .user.js 链接即可安装，也可以用右上角的 + 新建或导入，或开启脚本同步从电脑上的脚本猫同步过来。")
-                            .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 24)
+                ContentUnavailableView {
+                    Label("还没有用户脚本", systemImage: "curlybraces")
+                } description: {
+                    Text("打开任何 .user.js 链接即可安装，也可以用右上角的 + 新建或导入。")
                 }
+                .listRowBackground(Color.clear)
             } else {
                 Section {
-                    filterBar
+                    Picker("筛选", selection: $filter) {
+                        ForEach(Filter.allCases) { Text("\($0.rawValue) \(count($0))").tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .selectionDisabled()
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
                 }
-                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-                .listRowBackground(Color.clear)
 
                 Section {
                     if visible.isEmpty {
-                        Text(query.isEmpty ? "没有\(filter.rawValue)的脚本" : "没有找到“\(query)”")
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .center)
-                            .padding(.vertical, 12)
+                        Group {
+                            if query.isEmpty {
+                                ContentUnavailableView("没有\(filter.rawValue)的脚本", systemImage: "curlybraces")
+                            } else {
+                                ContentUnavailableView.search(text: query)
+                            }
+                        }
+                        .listRowBackground(Color.clear)
                     }
                     ForEach(visible) { script in
-                        NavigationLink { UserscriptDetailView(scriptID: script.id, editorTarget: $editorTarget) } label: { UserscriptRow(script: script) }
-                            .tag(script.id)
-                            .swipeActions {
-                                Button("删除", role: .destructive) { store.delete(script.id) }
-                                Button("编辑") { editorTarget = EditorTarget(script: script, source: script.source) }.tint(Theme.color)
+                        UserscriptRow(script: script, selecting: selecting) {
+                            UserscriptDetailView(scriptID: script.id, editorTarget: $editorTarget)
+                        }
+                        .tag(script.id)
+                        .swipeActions(edge: .leading) {
+                            Button(script.enabled ? "停用" : "启用") { store.setEnabled(script.id, !script.enabled) }
+                                .tint(script.enabled ? .gray : .green)
+                        }
+                        .swipeActions {
+                            Button("删除", role: .destructive) { store.delete(script.id) }
+                            Button("编辑") { editorTarget = EditorTarget(script: script, source: script.source) }.tint(.blue)
+                        }
+                        .contextMenu {
+                            Button { store.setEnabled(script.id, !script.enabled) } label: {
+                                Label(script.enabled ? "停用" : "启用", icon: script.enabled ? "pause.circle" : "play.circle")
                             }
-                            .contextMenu {
-                                Button { store.setEnabled(script.id, !script.enabled) } label: {
-                                    Label(script.enabled ? "停用" : "启用", icon: script.enabled ? "pause.circle" : "play.circle")
-                                }
-                                Button { editorTarget = EditorTarget(script: script, source: script.source) } label: { Label("编辑代码", icon: "pencil") }
-                                Button(role: .destructive) { store.delete(script.id) } label: { Label("删除", icon: "trash") }
-                            }
+                            Button { editorTarget = EditorTarget(script: script, source: script.source) } label: { Label("编辑代码", icon: "pencil") }
+                            Button(role: .destructive) { store.delete(script.id) } label: { Label("删除", icon: "trash") }
+                        }
                     }
                     .onMove(perform: canReorder ? move : nil)
                 } header: {
                     HStack {
-                        Text(query.isEmpty ? "\(visible.count) 个脚本" : "找到 \(visible.count) 个")
+                        Text(headerText)
                         Spacer()
-                        sortMenu
+                        Menu {
+                            Picker("排序", selection: $sort) {
+                                ForEach(Sort.allCases) { Text($0.rawValue).tag($0) }
+                            }
+                        } label: {
+                            HStack(spacing: 3) {
+                                Text(sort.rawValue)
+                                Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+                            }
+                        }
                     }
+                    .textCase(nil)
                 } footer: {
-                    if selecting && !canReorder {
+                    if selecting && !canReorder && !visible.isEmpty {
                         Text("按注入顺序显示全部脚本时可以拖动排序。")
-                    } else if !selecting {
-                        Text("脚本按注入顺序依次运行，修改后刷新网页生效。长按脚本有更多操作。")
                     }
                 }
             }
@@ -179,15 +192,16 @@ struct UserscriptManagerView: View {
                     }
                     .disabled(checking || store.scripts.isEmpty)
                     NavigationLink { CompatibilityView() } label: { Label("GM API 兼容性", icon: "checklist") }
-                } header: { Text("工具") }
+                }
             }
         }
         .listStyle(.insetGrouped)
         .environment(\.editMode, $editMode)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索名称、描述或网站")
         .navigationTitle("用户脚本")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
                 if !store.scripts.isEmpty {
                     Button(selecting ? "完成" : "选择") {
                         withAnimation {
@@ -197,15 +211,13 @@ struct UserscriptManagerView: View {
                     }
                     .fontWeight(selecting ? .semibold : .regular)
                 }
-            }
-            ToolbarItem(placement: .topBarTrailing) {
                 if !selecting { addMenu }
             }
             if selecting {
                 ToolbarItemGroup(placement: .bottomBar) { batchBar(visible) }
             }
         }
-        .toolbar(selecting ? .visible : .automatic, for: .bottomBar)
+        .toolbar(selecting ? .visible : .hidden, for: .bottomBar)
         .onChange(of: store.scripts.map(\.id)) { selection.formIntersection(Set(store.scripts.map(\.id))) }
         .confirmationDialog("删除 \(selection.count) 个脚本？", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("删除", role: .destructive) {
@@ -221,47 +233,6 @@ struct UserscriptManagerView: View {
             Button("获取") { if let url = URL(string: urlText) { installer.beginInstall(from: url, tab: nil) }; urlText = "" }
         }
         .sheet(item: $editorTarget) { target in ScriptEditorSheet(target: target).environmentObject(store) }
-    }
-
-    private var filterBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(Filter.allCases) { item in
-                    let n = count(item)
-                    if item != .localOnly || n > 0 {
-                        Button { withAnimation(.snappy) { filter = item } } label: {
-                            HStack(spacing: 5) {
-                                Text(item.rawValue)
-                                Text("\(n)").monospacedDigit().opacity(0.75)
-                            }
-                            .font(.subheadline.weight(.medium))
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 7)
-                            .foregroundStyle(filter == item ? Color.white : Color.primary)
-                            .background(filter == item ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Color(.secondarySystemGroupedBackground)),
-                                        in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-            .padding(.horizontal, 20)
-        }
-    }
-
-    private var sortMenu: some View {
-        Menu {
-            Picker("排序", selection: $sort) {
-                ForEach(Sort.allCases) { Label($0.rawValue, icon: $0.icon).tag($0) }
-            }
-        } label: {
-            HStack(spacing: 3) {
-                Text(sort.rawValue)
-                Image(systemName: "chevron.up.chevron.down").imageScale(.small)
-            }
-            .font(.footnote.weight(.medium))
-            .textCase(nil)
-        }
     }
 
     private var addMenu: some View {
@@ -286,7 +257,7 @@ struct UserscriptManagerView: View {
         }
         Spacer()
         Button("启用") { store.setEnabled(selection, true) }.disabled(selection.isEmpty)
-        Spacer()
+        Spacer().frame(width: 28)
         Button("停用") { store.setEnabled(selection, false) }.disabled(selection.isEmpty)
         Spacer()
         Menu {
@@ -301,26 +272,74 @@ struct UserscriptManagerView: View {
     }
 }
 
-struct UserscriptRow: View {
+/// One script in the list: icon (or its first letter), name, what it does, and its switch.
+/// Opens the detail page without a disclosure chevron, so the switch has the row's right edge.
+struct UserscriptRow<Destination: View>: View {
     let script: InstalledUserScript
+    var selecting = false
+    @ViewBuilder let destination: () -> Destination
     @EnvironmentObject private var store: UserScriptStore
 
     var body: some View {
-        HStack(spacing: 12) {
-            ScriptIcon(url: script.metadata.icon)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(script.name).font(.body.weight(.medium)).lineLimit(1)
-                Text("v\(script.metadata.version) · \(matchSummary)").font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+        ZStack {
+            if !selecting {
+                NavigationLink { destination() } label: { EmptyView() }.opacity(0)
             }
-            Spacer()
-            Toggle("", isOn: Binding(get: { script.enabled }, set: { store.setEnabled(script.id, $0) })).labelsHidden()
+            HStack(spacing: 12) {
+                ScriptMonogram(script: script)
+                    .opacity(script.enabled ? 1 : 0.55)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(script.name)
+                        .foregroundStyle(script.enabled ? .primary : .secondary)
+                        .lineLimit(1)
+                    Text(summary)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                if !selecting {
+                    Toggle("启用", isOn: Binding(get: { script.enabled }, set: { store.setEnabled(script.id, $0) }))
+                        .labelsHidden()
+                        .tint(.green)
+                }
+            }
         }
+        .padding(.vertical, 3)
     }
 
-    private var matchSummary: String {
+    private var summary: String {
+        let description = script.metadata.description.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !description.isEmpty { return description }
         let all = script.metadata.matches + script.metadata.includes
         if all.isEmpty { return "不匹配任何网站" }
         return all.prefix(2).joined(separator: ", ") + (all.count > 2 ? " 等 \(all.count) 条" : "")
+    }
+}
+
+/// The script's @icon, or its first character on a neutral tile.
+struct ScriptMonogram: View {
+    let script: InstalledUserScript
+    var size: CGFloat = 30
+
+    var body: some View {
+        Group {
+            if let icon = script.metadata.icon, let url = URL(string: icon) {
+                AsyncImage(url: url) { image in image.resizable().scaledToFit() } placeholder: { letter }
+            } else {
+                letter
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: size * 0.23, style: .continuous))
+    }
+
+    private var letter: some View {
+        Text(script.name.first.map { String($0).uppercased() } ?? "?")
+            .font(.system(size: size * 0.47, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .frame(width: size, height: size)
+            .background(Color(.tertiarySystemFill))
     }
 }
 

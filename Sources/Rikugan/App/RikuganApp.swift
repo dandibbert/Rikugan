@@ -9,9 +9,19 @@ struct RikuganApp: App {
 
     var body: some Scene {
         WindowGroup {
+            #if DEBUG
+            if let screen = DesignPreview.screen {
+                DesignPreviewRoot(screen: screen).environmentObject(services)
+            } else {
+                BrowserWindowScene()
+                    .environmentObject(services)
+                    .onOpenURL { url in services.handleIncoming(url) }
+            }
+            #else
             BrowserWindowScene()
                 .environmentObject(services)
                 .onOpenURL { url in services.handleIncoming(url) }
+            #endif
         }
     }
 }
@@ -25,6 +35,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             SelfTestRunner.configureFromLaunchArguments()
             AppServices.shared.start()
             ScriptSyncService.shared.start()
+            #if DEBUG
+            DesignPreview.seedIfNeeded()
+            #endif
         }
         return true
     }
