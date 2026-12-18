@@ -30,52 +30,190 @@ struct UserscriptManagerView: View {
     })();
     """
 
-    var body: some View {
-        List {
-            if store.scripts.isEmpty {
-                Section {
-                    Text("还没有用户脚本。打开任何 .user.js 链接，或从下方导入。").foregroundStyle(.secondary)
-                }
-            }
-            Section {
-                ForEach(store.scripts) { script in
-                    NavigationLink { UserscriptDetailView(scriptID: script.id, editorTarget: $editorTarget) } label: { UserscriptRow(script: script) }
-                        .swipeActions {
-                            Button("删除", role: .destructive) { store.delete(script.id) }
-                            Button("编辑") { editorTarget = EditorTarget(script: script, source: script.source) }.tint(Theme.color)
-                        }
-                }
-                .onMove { store.move(from: $0, to: $1) }
-            } footer: {
-                if !store.scripts.isEmpty { Text("脚本按列表顺序注入。修改后刷新网页生效。") }
-            }
-            Section("添加") {
-                Button("新建脚本") { editorTarget = EditorTarget(script: nil, source: Self.template) }
-                Button("从剪贴板粘贴") {
-                    if let text = UIPasteboard.general.string { installer.present(source: text, sourceURL: nil) }
-                }
-                Button("从网址安装…") { showURLPrompt = true }
-                Button("从“文件”导入…") { importKind = .userscript }
-            }
-            Section {
-                Button {
-                    checking = true
-                    Task {
-                        let result = await UserscriptUpdater.checkAll(store)
-                        checking = false
-                        ToastCenter.shared.show("已更新 \(result.updated) 个脚本" + (result.failed > 0 ? "，\(result.failed) 个检查失败" : ""), symbol: "arrow.triangle.2.circlepath")
-                    }
-                } label: {
-                    HStack { Text("检查全部更新"); Spacer(); if checking { ProgressView() } }
-                }
-                .disabled(checking || store.scripts.isEmpty)
-                NavigationLink("GM API 兼容性") { CompatibilityView() }
-                NavigationLink { ScriptSyncSettingsView() } label: { Label("脚本同步（兼容脚本猫 WebDAV）", icon: "arrow.triangle.2.circlepath") }
+    // MARK: Finding and filtering
+
+    enum Filter: String, CaseIterable, Identifiable {
+        case all = "全部", enabled = "已启用", disabled = "已停用", localOnly = "不参与同步"
+        var id: String { rawValue }
+    }
+    enum Sort: String, CaseIterable, Identifiable {
+        case order = "注入顺序", name = "名称", updated = "最近更新", installed = "最近安装"
+        var id: String { rawValue }
+        var icon: String {
+            switch self {
+            case .order: return "list.number"
+            case .name: return "textformat"
+            case .updated: return "clock.arrow.circlepath"
+            case .installed: return "calendar"
             }
         }
+    }
+
+    @ObservedObject private var sync = ScriptSyncService.shared
+    @State private var query = ""
+    @State private var filter = Filter.all
+    @State private var sort = Sort.order
+    @State private var selection = Set<UUID>()
+    @State private var editMode = EditMode.inactive
+    @State private var confirmDelete = false
+
+    private var selecting: Bool { editMode.isEditing }
+
+    private func count(_ filter: Filter) -> Int {
+        switch filter {
+        case .all: return store.scripts.count
+        case .enabled: return store.scripts.filter(\.enabled).count
+        case .disabled: return store.scripts.filter { !$0.enabled }.count
+        case .localOnly:
+            let excluded = sync.state().localOnly
+            return store.scripts.filter { excluded.contains($0.id) }.count
+        }
+    }
+
+    private var visible: [InstalledUserScript] {
+        let excluded = filter == .localOnly ? sync.state().localOnly : []
+        let terms = query.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
+        var list = store.scripts.filter { script in
+            switch filter {
+            case .all: break
+            case .enabled: if !script.enabled { return false }
+            case .disabled: if script.enabled { return false }
+            case .localOnly: if !excluded.contains(script.id) { return false }
+            }
+            guard !terms.isEmpty else { return true }
+            let meta = script.metadata
+            let haystack = ([meta.name, meta.namespace, meta.description, meta.author] + meta.matches + meta.includes)
+                .joined(separator: "\n").lowercased()
+            return terms.allSatisfy { haystack.contains($0) }
+        }
+        switch sort {
+        case .order: break
+        case .name: list.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        case .updated: list.sort { $0.updatedAt > $1.updatedAt }
+        case .installed: list.sort { $0.installedAt > $1.installedAt }
+        }
+        return list
+    }
+
+    /// Dragging only makes sense on the full list in injection order.
+    private var canReorder: Bool { sort == .order && filter == .all && query.isEmpty }
+    private func move(_ source: IndexSet, _ destination: Int) { store.move(from: source, to: destination) }
+
+    var body: some View {
+        let visible = self.visible
+        List(selection: $selection) {
+            if store.scripts.isEmpty {
+                Section {
+                    VStack(spacing: 12) {
+                        Image(systemName: "curlybraces.square")
+                            .font(.system(size: 44, weight: .light))
+                            .foregroundStyle(.tint)
+                        Text("还没有用户脚本").font(.headline)
+                        Text("打开任何 .user.js 链接即可安装，也可以用右上角的 + 新建或导入，或开启脚本同步从电脑上的脚本猫同步过来。")
+                            .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 24)
+                }
+            } else {
+                Section {
+                    filterBar
+                }
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowBackground(Color.clear)
+
+                Section {
+                    if visible.isEmpty {
+                        Text(query.isEmpty ? "没有\(filter.rawValue)的脚本" : "没有找到“\(query)”")
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                            .padding(.vertical, 12)
+                    }
+                    ForEach(visible) { script in
+                        NavigationLink { UserscriptDetailView(scriptID: script.id, editorTarget: $editorTarget) } label: { UserscriptRow(script: script) }
+                            .tag(script.id)
+                            .swipeActions {
+                                Button("删除", role: .destructive) { store.delete(script.id) }
+                                Button("编辑") { editorTarget = EditorTarget(script: script, source: script.source) }.tint(Theme.color)
+                            }
+                            .contextMenu {
+                                Button { store.setEnabled(script.id, !script.enabled) } label: {
+                                    Label(script.enabled ? "停用" : "启用", icon: script.enabled ? "pause.circle" : "play.circle")
+                                }
+                                Button { editorTarget = EditorTarget(script: script, source: script.source) } label: { Label("编辑代码", icon: "pencil") }
+                                Button(role: .destructive) { store.delete(script.id) } label: { Label("删除", icon: "trash") }
+                            }
+                    }
+                    .onMove(perform: canReorder ? move : nil)
+                } header: {
+                    HStack {
+                        Text(query.isEmpty ? "\(visible.count) 个脚本" : "找到 \(visible.count) 个")
+                        Spacer()
+                        sortMenu
+                    }
+                } footer: {
+                    if selecting && !canReorder {
+                        Text("按注入顺序显示全部脚本时可以拖动排序。")
+                    } else if !selecting {
+                        Text("脚本按注入顺序依次运行，修改后刷新网页生效。长按脚本有更多操作。")
+                    }
+                }
+            }
+
+            if !selecting {
+                Section {
+                    NavigationLink { ScriptSyncSettingsView() } label: { Label("脚本同步", icon: "arrow.triangle.2.circlepath") }
+                    Button {
+                        checking = true
+                        Task {
+                            let result = await UserscriptUpdater.checkAll(store)
+                            checking = false
+                            ToastCenter.shared.show("已更新 \(result.updated) 个脚本" + (result.failed > 0 ? "，\(result.failed) 个检查失败" : ""), symbol: "arrow.triangle.2.circlepath")
+                        }
+                    } label: {
+                        HStack {
+                            Label("检查全部更新", icon: "arrow.down.circle")
+                            Spacer()
+                            if checking { ProgressView() }
+                        }
+                    }
+                    .disabled(checking || store.scripts.isEmpty)
+                    NavigationLink { CompatibilityView() } label: { Label("GM API 兼容性", icon: "checklist") }
+                } header: { Text("工具") }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .environment(\.editMode, $editMode)
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索名称、描述或网站")
         .navigationTitle("用户脚本")
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) { EditButton() }
+            ToolbarItem(placement: .topBarTrailing) {
+                if !store.scripts.isEmpty {
+                    Button(selecting ? "完成" : "选择") {
+                        withAnimation {
+                            editMode = selecting ? .inactive : .active
+                            selection = []
+                        }
+                    }
+                    .fontWeight(selecting ? .semibold : .regular)
+                }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                if !selecting { addMenu }
+            }
+            if selecting {
+                ToolbarItemGroup(placement: .bottomBar) { batchBar(visible) }
+            }
+        }
+        .toolbar(selecting ? .visible : .automatic, for: .bottomBar)
+        .onChange(of: store.scripts.map(\.id)) { selection.formIntersection(Set(store.scripts.map(\.id))) }
+        .confirmationDialog("删除 \(selection.count) 个脚本？", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("删除", role: .destructive) {
+                store.delete(selection)
+                selection = []
+            }
+        } message: {
+            Text("脚本及其保存的数据会从本机移除。开启了同步删除时，云端也会删除。")
         }
         .alert("从网址安装", isPresented: $showURLPrompt) {
             TextField("https://…/script.user.js", text: $urlText).textInputAutocapitalization(.never).keyboardType(.URL)
@@ -83,6 +221,83 @@ struct UserscriptManagerView: View {
             Button("获取") { if let url = URL(string: urlText) { installer.beginInstall(from: url, tab: nil) }; urlText = "" }
         }
         .sheet(item: $editorTarget) { target in ScriptEditorSheet(target: target).environmentObject(store) }
+    }
+
+    private var filterBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(Filter.allCases) { item in
+                    let n = count(item)
+                    if item != .localOnly || n > 0 {
+                        Button { withAnimation(.snappy) { filter = item } } label: {
+                            HStack(spacing: 5) {
+                                Text(item.rawValue)
+                                Text("\(n)").monospacedDigit().opacity(0.75)
+                            }
+                            .font(.subheadline.weight(.medium))
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 7)
+                            .foregroundStyle(filter == item ? Color.white : Color.primary)
+                            .background(filter == item ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Color(.secondarySystemGroupedBackground)),
+                                        in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .padding(.horizontal, 20)
+        }
+    }
+
+    private var sortMenu: some View {
+        Menu {
+            Picker("排序", selection: $sort) {
+                ForEach(Sort.allCases) { Label($0.rawValue, icon: $0.icon).tag($0) }
+            }
+        } label: {
+            HStack(spacing: 3) {
+                Text(sort.rawValue)
+                Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+            }
+            .font(.footnote.weight(.medium))
+            .textCase(nil)
+        }
+    }
+
+    private var addMenu: some View {
+        Menu {
+            Button { editorTarget = EditorTarget(script: nil, source: Self.template) } label: { Label("新建脚本", icon: "square.and.pencil") }
+            Button {
+                if let text = UIPasteboard.general.string { installer.present(source: text, sourceURL: nil) }
+            } label: { Label("从剪贴板粘贴", icon: "doc.on.clipboard") }
+            Button { showURLPrompt = true } label: { Label("从网址安装…", icon: "link") }
+            Button { importKind = .userscript } label: { Label("从“文件”导入…", icon: "folder") }
+        } label: {
+            Image(systemName: "plus")
+        }
+        .accessibilityLabel("添加脚本")
+    }
+
+    @ViewBuilder private func batchBar(_ visible: [InstalledUserScript]) -> some View {
+        let visibleIDs = Set(visible.map(\.id))
+        let allSelected = !visibleIDs.isEmpty && visibleIDs.isSubset(of: selection)
+        Button(allSelected ? "取消全选" : "全选") {
+            if allSelected { selection.subtract(visibleIDs) } else { selection.formUnion(visibleIDs) }
+        }
+        Spacer()
+        Button("启用") { store.setEnabled(selection, true) }.disabled(selection.isEmpty)
+        Spacer()
+        Button("停用") { store.setEnabled(selection, false) }.disabled(selection.isEmpty)
+        Spacer()
+        Menu {
+            Button { sync.setLocalOnly(selection, true) } label: { Label("不参与同步", icon: "icloud.slash") }
+            Button { sync.setLocalOnly(selection, false) } label: { Label("参与同步", icon: "icloud") }
+            Divider()
+            Button(role: .destructive) { confirmDelete = true } label: { Label("删除 \(selection.count) 个", icon: "trash") }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+        }
+        .disabled(selection.isEmpty)
     }
 }
 

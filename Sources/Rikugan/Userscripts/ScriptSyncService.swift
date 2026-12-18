@@ -68,6 +68,9 @@ import Combine
     func setLocalOnly(_ id: UUID, _ value: Bool) {
         _ = editState { if value { $0.localOnly.insert(id) } else { $0.localOnly.remove(id) } }
     }
+    func setLocalOnly(_ ids: Set<UUID>, _ value: Bool) {
+        _ = editState { if value { $0.localOnly.formUnion(ids) } else { $0.localOnly.subtract(ids) } }
+    }
 
     // MARK: Triggers
 

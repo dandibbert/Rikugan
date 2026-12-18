@@ -157,6 +157,25 @@ struct BuiltUserScript {
         save()
     }
 
+    /// Batch switch: one save (and one tab refresh) for any number of scripts.
+    func setEnabled(_ ids: Set<UUID>, _ enabled: Bool) {
+        var changed = false
+        for i in scripts.indices where ids.contains(scripts[i].id) && scripts[i].enabled != enabled {
+            scripts[i].enabled = enabled; changed = true
+        }
+        if changed { save() }
+    }
+
+    func delete(_ ids: Set<UUID>) {
+        guard !ids.isEmpty else { return }
+        scripts.removeAll { ids.contains($0.id) }
+        for id in ids {
+            values.removeValue(forKey: id)
+            try? FileManager.default.removeItem(at: valuesFile(id))
+        }
+        save()
+    }
+
     func update(_ script: InstalledUserScript) {
         guard let index = scripts.firstIndex(where: { $0.id == script.id }) else { return }
         scripts[index] = script
