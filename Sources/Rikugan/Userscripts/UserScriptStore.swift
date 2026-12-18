@@ -277,27 +277,78 @@ struct BuiltUserScript {
 enum UserscriptDependencies {
     struct Result { var requires: [String: String] = [:]; var resources: [String: InstalledUserScript.StoredResource] = [:] }
 
-    static func fetch(for meta: UserScriptMetadata) async throws -> Result {
+    /// Downloads every @require and @resource at once (through `cache`, so files shared by several
+    /// scripts, such as jQuery, are fetched once), then checks them in declaration order.
+    static func fetch(for meta: UserScriptMetadata, cache: DependencyCache = DependencyCache()) async throws -> Result {
         var result = Result()
         guard meta.requires.count <= 30, meta.resources.count <= 30 else { throw RikuganError("@require / @resource 数量过多") }
+        var targets: [URL] = []
         for url in meta.requires {
             guard let target = URL(string: url), target.scheme != nil else { throw RikuganError("@require 网址无效：\(url)") }
-            let (data, response) = try await URLSession.shared.data(from: target)
-            guard (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true else {
-                throw RikuganError("下载 @require 失败：\(url)")
-            }
-            result.requires[url] = String(decoding: data, as: UTF8.self)
+            targets.append(target)
         }
         for resource in meta.resources {
             guard let target = URL(string: resource.url), target.scheme != nil else { throw RikuganError("@resource 网址无效：\(resource.name)") }
-            let (data, response) = try await URLSession.shared.data(from: target)
-            guard (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true else {
-                throw RikuganError("下载 @resource 失败：\(resource.name)")
-            }
-            guard data.count < 20_000_000 else { throw RikuganError("@resource 过大：\(resource.name)") }
-            let mime = (response as? HTTPURLResponse)?.mimeType ?? MIME.type(forExtension: target.pathExtension)
-            result.resources[resource.name] = .init(mime: mime, base64: data.base64EncodedString())
+            targets.append(target)
+        }
+        await cache.warm(targets)
+        for url in meta.requires {
+            let file = try await cache.get(URL(string: url)!)
+            guard file.ok else { throw RikuganError("下载 @require 失败：\(url)") }
+            result.requires[url] = String(decoding: file.data, as: UTF8.self)
+        }
+        for resource in meta.resources {
+            let target = URL(string: resource.url)!
+            let file = try await cache.get(target)
+            guard file.ok else { throw RikuganError("下载 @resource 失败：\(resource.name)") }
+            guard file.data.count < 20_000_000 else { throw RikuganError("@resource 过大：\(resource.name)") }
+            result.resources[resource.name] = .init(mime: file.mime ?? MIME.type(forExtension: target.pathExtension), base64: file.data.base64EncodedString())
         }
         return result
+    }
+}
+
+/// Downloaded @require / @resource files, shared between the installs of one operation.
+actor DependencyCache {
+    struct File { let data: Data; let mime: String?; let ok: Bool }
+    private var files: [URL: Task<File, Error>] = [:]
+    static let parallel = 6
+
+    /// Shorter limits than URLSession.shared's 60 s / 7 days, so one dead CDN does not stall a sync.
+    static let session: URLSession = {
+        let configuration = URLSessionConfiguration.default
+        configuration.timeoutIntervalForRequest = 20
+        configuration.timeoutIntervalForResource = 90
+        return URLSession(configuration: configuration)
+    }()
+
+    func get(_ url: URL) async throws -> File {
+        if let task = files[url] { return try await task.value }
+        let task = Task { () throws -> File in
+            let (data, response) = try await Self.session.data(from: url)
+            let http = response as? HTTPURLResponse
+            return File(data: data, mime: http?.mimeType, ok: http.map { (200..<300).contains($0.statusCode) } ?? true)
+        }
+        files[url] = task
+        return try await task.value
+    }
+
+    /// Starts up to `parallel` downloads at a time; errors surface later from `get`.
+    func warm(_ urls: [URL], progress: (@Sendable (Int, Int) -> Void)? = nil) async {
+        let unique = Array(NSOrderedSet(array: urls)) as! [URL]
+        guard !unique.isEmpty else { return }
+        var done = 0
+        await withTaskGroup(of: Void.self) { group in
+            var pending = unique.makeIterator()
+            for _ in 0..<Self.parallel {
+                guard let url = pending.next() else { break }
+                group.addTask { _ = try? await self.get(url) }
+            }
+            while await group.next() != nil {
+                done += 1
+                progress?(done, unique.count)
+                if let url = pending.next() { group.addTask { _ = try? await self.get(url) } }
+            }
+        }
     }
 }

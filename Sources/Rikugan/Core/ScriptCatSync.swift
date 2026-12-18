@@ -313,6 +313,13 @@ protocol ScriptSyncLocal: AnyObject {
     func syncInstall(source: String, replacing: UUID?, enabled: Bool?, updatedAt: Date) async throws -> UUID
     func syncSetEnabled(_ id: UUID, _ enabled: Bool) async
     func syncDelete(_ id: UUID) async
+    /// Called once before installing, with every script source about to be installed, so the
+    /// store can download their @require / @resource files in parallel instead of one by one.
+    func syncPrefetchDependencies(for sources: [String], progress: @escaping (Int, Int) -> Void) async
+}
+
+extension ScriptSyncLocal {
+    func syncPrefetchDependencies(for sources: [String], progress: @escaping (Int, Int) -> Void) async {}
 }
 
 final class ScriptSyncEngine {
@@ -321,6 +328,11 @@ final class ScriptSyncEngine {
     let local: ScriptSyncLocal
     private(set) var state: ScriptSyncState
     var now: () -> Date = { Date() }
+    /// Progress text for the UI ("正在读取云端 12/95"). Called from the engine's task.
+    var progress: ((String) -> Void)?
+    /// Cloud files read in parallel before the run proper; WebDAV round trips are the slow part.
+    private var cache: [String: String] = [:]
+    static let parallelReads = 6
     private(set) var report = ScriptSyncReport()
     private var written: Set<String> = []
     private var pulledStatus: [String: Bool] = [:]
@@ -335,6 +347,34 @@ final class ScriptSyncEngine {
     private func metaFile(_ uuid: String) -> String { uuid + ".meta.json" }
     private func reloadScripts() async { scripts = await local.syncScripts() }
 
+    private func fetch(_ name: String) async throws -> String {
+        if let text = cache[name] { return text }
+        return try await cloud.read(name)
+    }
+
+    /// Reads `names` with a few requests in flight at once. Failures are left to the normal read,
+    /// which reports them.
+    private func prefetch(_ names: [String]) async {
+        guard !names.isEmpty else { return }
+        let cloud = self.cloud
+        var results: [String: String] = [:]
+        var done = 0
+        await withTaskGroup(of: (String, String?).self) { group in
+            var pending = names.makeIterator()
+            for _ in 0..<Self.parallelReads {
+                guard let name = pending.next() else { break }
+                group.addTask { (name, try? await cloud.read(name)) }
+            }
+            while let result = await group.next() {
+                if let text = result.1 { results[result.0] = text }
+                done += 1
+                progress?("正在读取云端文件 \(done)/\(names.count)")
+                if let name = pending.next() { group.addTask { (name, try? await cloud.read(name)) } }
+            }
+        }
+        cache.merge(results) { _, new in new }
+    }
+
     func run() async throws -> ScriptSyncReport {
         report = ScriptSyncReport(); written = []; pulledStatus = [:]
         await reloadScripts()
@@ -347,6 +387,29 @@ final class ScriptSyncEngine {
             else if file.name.hasSuffix(".meta.json") { cloudUUIDs.insert(String(file.name.dropLast(10))) }
         }
         state.conflicts = [:]
+        cache = [:]
+        // Everything this run will read: new or changed scripts and their meta.json, plus the status file.
+        var toRead: [String] = config.syncStatus && files[ScriptSyncFormat.statusFile] != nil ? [ScriptSyncFormat.statusFile] : []
+        for uuid in cloudUUIDs.sorted() where !state.excludedCloud.contains(uuid) {
+            if let id = state.links[uuid], state.localOnly.contains(id) { continue }
+            let js = files[scriptFile(uuid)], meta = files[metaFile(uuid)]
+            if let js, meta != nil {
+                if js.etag.isEmpty || state.digests[js.name] != js.etag || state.links[uuid] == nil { toRead += [js.name, metaFile(uuid)] }
+            } else if let meta, state.links[uuid] != nil, state.digests[meta.name] != meta.etag {
+                toRead.append(meta.name)
+            }
+        }
+        await prefetch(toRead)
+        // Dependencies of every script about to be installed, downloaded together.
+        let incoming = toRead.filter { $0.hasSuffix(".user.js") }.compactMap { cache[$0] }
+            .filter { MetadataParser.parse($0).firstError == nil }
+        if !incoming.isEmpty {
+            await local.syncPrefetchDependencies(for: incoming) { [progress] done, total in
+                progress?("正在下载脚本依赖 \(done)/\(total)")
+            }
+        }
+        var position = 0
+        let total = cloudUUIDs.count
         // Read first: scripts arriving from the cloud are installed in their synced state.
         var statusDocument: [String: Any]?
         var statusWarning: String?
@@ -355,6 +418,8 @@ final class ScriptSyncEngine {
         }
 
         for uuid in cloudUUIDs.sorted() {
+            position += 1
+            if position % 5 == 0 || position == total { progress?("正在同步 \(position)/\(total)") }
             if state.excludedCloud.contains(uuid) { continue }
             let js = files[scriptFile(uuid)], meta = files[metaFile(uuid)]
             let linkedID = state.links[uuid]
@@ -376,7 +441,7 @@ final class ScriptSyncEngine {
                     continue
                 }
                 guard state.digests[meta.name] != meta.etag else { continue }
-                guard let parsed = ScriptSyncFormat.parseMeta(try await cloud.read(meta.name)) else { continue }
+                guard let parsed = ScriptSyncFormat.parseMeta(try await fetch(meta.name)) else { continue }
                 state.digests[meta.name] = meta.etag
                 if parsed.isDeleted {
                     state.links[uuid] = nil
@@ -446,7 +511,7 @@ final class ScriptSyncEngine {
             if baseline != localMD5 { try await push(uuid, script) }
             return
         }
-        let code = try await cloud.read(name)
+        let code = try await fetch(name)
         let cloudMD5 = ScriptSyncFormat.md5(code)
         if cloudMD5 == localMD5 {
             state.baselines[name] = localMD5; state.digests[name] = js.etag
@@ -470,7 +535,7 @@ final class ScriptSyncEngine {
         let linkedIDs = Set(state.links.values)
         let unlinked = scripts.filter { !linkedIDs.contains($0.id) && !state.localOnly.contains($0.id) }
         if !js.etag.isEmpty, state.skipped[uuid] == js.etag, unlinked.isEmpty { return }
-        let code = try await cloud.read(js.name)
+        let code = try await fetch(js.name)
         let metadata = MetadataParser.parse(code).metadata
         // Installed on both sides independently: pair them instead of creating a duplicate.
         if let match = unlinked.first(where: { $0.name == metadata.name && $0.namespace == metadata.namespace }) {
@@ -492,7 +557,7 @@ final class ScriptSyncEngine {
         state.links[uuid] = nil
         var cloudUnchanged = !js.etag.isEmpty && state.digests[js.name] == js.etag
         if !cloudUnchanged, let baseline = state.baselines[js.name] { // servers without etags: compare content
-            cloudUnchanged = ScriptSyncFormat.md5(try await cloud.read(js.name)) == baseline
+            cloudUnchanged = ScriptSyncFormat.md5(try await fetch(js.name)) == baseline
         }
         guard cloudUnchanged else { // edited elsewhere after the last sync: that version comes back rather than being lost
             dropRecords(uuid)
@@ -514,8 +579,8 @@ final class ScriptSyncEngine {
     private func pull(_ uuid: String, js: CloudFile, meta: CloudFile, replacing: SyncLocalScript?,
                       code: String? = nil, enabled: Bool? = nil) async throws -> UUID? {
         let source: String
-        if let code { source = code } else { source = try await cloud.read(js.name) }
-        if let metaText = try? await cloud.read(meta.name), let parsed = ScriptSyncFormat.parseMeta(metaText), !parsed.isDeleted {
+        if let code { source = code } else { source = try await fetch(js.name) }
+        if let metaText = try? await fetch(meta.name), let parsed = ScriptSyncFormat.parseMeta(metaText), !parsed.isDeleted {
             state.remoteMeta[uuid] = parsed.fields
         }
         let parsed = MetadataParser.parse(source)
@@ -573,7 +638,7 @@ final class ScriptSyncEngine {
         guard files[ScriptSyncFormat.statusFile] != nil else {
             return ["version": "0.0.0", "status": ["scripts": [String: Any]()]]
         }
-        let text = try await cloud.read(ScriptSyncFormat.statusFile)
+        let text = try await fetch(ScriptSyncFormat.statusFile)
         guard let object = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] else {
             throw RikuganError("云端 scriptcat-sync.json 不是有效 JSON。为免覆盖其他设备的状态，本次没有同步启用状态。")
         }
