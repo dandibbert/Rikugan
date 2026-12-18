@@ -266,7 +266,7 @@ struct ToolbarCustomizeView: View {
                 Text("设置双击动作后，单击地址栏进入编辑会稍有延迟。")
             }
         }
-        .navigationTitle("工具栏与手势")
+        .navigationTitle("工具栏与手势").navigationBarTitleDisplayMode(.inline)
     }
 
     private func slotSummary(_ index: Int) -> String {

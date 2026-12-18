@@ -9,10 +9,11 @@ import UIKit
         var id: String { hex }
     }
 
-    static let defaultHex = "#E07A5F"
+    static let defaultHex = "#007AFF"
 
-    /// Warm, slightly muted colours that read well on light and dark backgrounds.
+    /// The system blue first; then muted colours that read well on light and dark backgrounds.
     static let presets: [Preset] = [
+        Preset(name: "系统蓝", hex: "#007AFF"),
         Preset(name: "珊瑚", hex: "#E07A5F"),
         Preset(name: "陶土", hex: "#C2643F"),
         Preset(name: "琥珀", hex: "#D99A2B"),
@@ -22,7 +23,6 @@ import UIKit
         Preset(name: "薰衣草", hex: "#8B78C9"),
         Preset(name: "樱粉", hex: "#D7799A"),
         Preset(name: "可可", hex: "#8C6A55"),
-        Preset(name: "经典蓝", hex: "#007AFF"),
     ]
 
     static var uiColor: UIColor { UIColor(hex: AppServices.shared.prefs.themeColor) ?? UIColor(hex: defaultHex)! }
@@ -106,6 +106,6 @@ struct ThemeColorView: View {
                 Button("按钮样式") {}.buttonStyle(.borderedProminent)
             } header: { Text("预览") }
         }
-        .navigationTitle("主题色")
+        .navigationTitle("主题色").navigationBarTitleDisplayMode(.inline)
     }
 }

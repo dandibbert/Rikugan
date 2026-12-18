@@ -206,7 +206,7 @@ struct ManualTestChecklistView: View {
                 Button("全部重置为未测试", role: .destructive) { confirmReset = true }
             }
         }
-        .navigationTitle("人工测试清单")
+        .navigationTitle("人工测试清单").navigationBarTitleDisplayMode(.inline)
         .confirmationDialog("将所有项目重置为“未测试”并清除备注？", isPresented: $confirmReset, titleVisibility: .visible) {
             Button("重置", role: .destructive) { store.resetAll() }
         }
@@ -295,7 +295,7 @@ struct BackgroundRuntimesView: View {
                 }
             }
         }
-        .navigationTitle("扩展后台运行时")
+        .navigationTitle("扩展后台运行时").navigationBarTitleDisplayMode(.inline)
         .onReceive(refresh) { _ in tick += 1 }
     }
 
@@ -328,7 +328,7 @@ private struct BackgroundTimelineView: View {
                 }
             }
         }
-        .navigationTitle("时间线")
+        .navigationTitle("时间线").navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -406,6 +406,6 @@ struct SecurityLogView: View {
             }
             Section { Button("清除", role: .destructive) { log.clear() } }
         }
-        .navigationTitle("安全拒绝记录")
+        .navigationTitle("安全拒绝记录").navigationBarTitleDisplayMode(.inline)
     }
 }

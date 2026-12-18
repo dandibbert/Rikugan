@@ -81,7 +81,7 @@ struct AppIconPickerView: View {
                 }
             }
         }
-        .navigationTitle("App 图标")
+        .navigationTitle("App 图标").navigationBarTitleDisplayMode(.inline)
         .onAppear { selected = AppIconOption.current }
         .alert("无法更换图标", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("好", role: .cancel) {}

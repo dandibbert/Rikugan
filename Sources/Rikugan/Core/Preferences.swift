@@ -82,8 +82,10 @@ public struct Preferences: Codable, Equatable {
     public var persistTabThumbnails = true
     public var homepageMode: HomepageMode = .start
     public var homepageURL = ""
-    /// App theme (tint) colour as #RRGGBB.
-    public var themeColor = "#E07A5F"
+    /// App theme (tint) colour as #RRGGBB. Defaults to the iOS system blue.
+    public var themeColor = "#007AFF"
+    /// Set once the old coral default (#E07A5F) has been replaced by the system blue.
+    public var themeDefaultMigrated = true
     public var showFrequentlyVisited = true
     public var wallpaperFileName: String?
     public var immersiveWallpaper = false
@@ -164,6 +166,8 @@ public struct Preferences: Codable, Equatable {
         homepageMode = v("homepageMode", homepageMode)
         homepageURL = v("homepageURL", homepageURL)
         themeColor = v("themeColor", themeColor)
+        if !v("themeDefaultMigrated", false), themeColor.uppercased() == "#E07A5F" { themeColor = "#007AFF" }
+        themeDefaultMigrated = true
         showFrequentlyVisited = v("showFrequentlyVisited", showFrequentlyVisited)
         wallpaperFileName = v("wallpaperFileName", wallpaperFileName)
         immersiveWallpaper = v("immersiveWallpaper", immersiveWallpaper)
