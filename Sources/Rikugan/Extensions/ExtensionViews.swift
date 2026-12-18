@@ -40,7 +40,7 @@ struct ExtensionManagerView: View {
                 Text("Rikugan 在自己的 WKWebView 环境中实现 Chrome Manifest V3 兼容运行时（不是 Safari Web Extension）。未实现的 API 会返回明确的 “Unsupported API” 错误。扩展默认不在无痕标签页运行。")
             }
         }
-        .navigationTitle("扩展").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("扩展")
         .alert("通过商店链接安装", isPresented: $askStoreLink) {
             TextField("商店链接或 32 位扩展 ID", text: $storeLink)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()

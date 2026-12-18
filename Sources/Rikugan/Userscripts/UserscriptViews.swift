@@ -185,7 +185,7 @@ struct UserscriptManagerView: View {
         .listStyle(.insetGrouped)
         .environment(\.editMode, $editMode)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索名称、描述或网站")
-        .navigationTitle("用户脚本").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("用户脚本")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 if !store.scripts.isEmpty {
