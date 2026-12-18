@@ -70,6 +70,7 @@ struct UserscriptManagerView: View {
                 }
                 .disabled(checking || store.scripts.isEmpty)
                 NavigationLink("GM API 兼容性") { CompatibilityView() }
+                NavigationLink { ScriptSyncSettingsView() } label: { Label("脚本同步（兼容脚本猫 WebDAV）", icon: "arrow.triangle.2.circlepath") }
             }
         }
         .navigationTitle("用户脚本")
@@ -124,6 +125,7 @@ struct ScriptIcon: View {
 
 struct UserscriptDetailView: View {
     let scriptID: UUID
+    @ObservedObject private var sync = ScriptSyncService.shared
     @Binding var editorTarget: UserscriptManagerView.EditorTarget?
     @EnvironmentObject private var store: UserScriptStore
     @State private var status: String?
@@ -138,6 +140,7 @@ struct UserscriptDetailView: View {
                         ScriptIcon(url: script.metadata.icon, size: 44)
                     }
                     Toggle("启用", isOn: Binding(get: { script.enabled }, set: { store.setEnabled(script.id, $0) }))
+                    Toggle("参与脚本同步", isOn: Binding(get: { !sync.isLocalOnly(script.id) }, set: { sync.setLocalOnly(script.id, !$0) }))
                 }
                 Section {
                     LabeledContent("版本", value: script.metadata.version)

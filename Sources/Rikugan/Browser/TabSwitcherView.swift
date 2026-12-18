@@ -168,22 +168,27 @@ struct TabCard: View {
     var body: some View {
         VStack(spacing: 6) {
             ZStack(alignment: .topTrailing) {
-                Group {
-                    if let image = tab.thumbnail, !tab.isHome {
-                        Image(uiImage: image).resizable().scaledToFill()
-                    } else {
-                        ZStack {
-                            Color(.secondarySystemBackground)
+                // The thumbnail is a portrait page snapshot drawn with scaledToFill. Clipping only
+                // limits drawing: it used to keep its full size for hit testing (on iPhone about
+                // 175 × 312 pt in a 175 × 190 card), reaching ~60 pt into the cards above and below,
+                // and the later card in the grid wins the overlap. Tapping the lower part of a card
+                // or its title then opened the tab underneath it (on iPad, landscape snapshots
+                // reached sideways into the next column). The card now has a fixed-size slot, the
+                // image is an overlay of it, and the content shape bounds the tap target.
+                Color(.secondarySystemBackground)
+                    .frame(height: 190)
+                    .frame(maxWidth: .infinity)
+                    .overlay {
+                        if let image = tab.thumbnail, !tab.isHome {
+                            Image(uiImage: image).resizable().scaledToFill()
+                        } else {
                             Image(icon: tab.isHome ? "house" : "globe").font(.largeTitle).foregroundStyle(.tertiary)
                         }
                     }
-                }
-                .frame(height: 190)
-                .frame(maxWidth: .infinity)
-                .clipped()
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(active ? AnyShapeStyle(.tint) : AnyShapeStyle(Color.clear), lineWidth: 3))
-                .onTapGesture(perform: open)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(active ? AnyShapeStyle(.tint) : AnyShapeStyle(Color.clear), lineWidth: 3))
+                    .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .onTapGesture(perform: open)
                 // 28 pt visible badge inside a 44 pt hit area (Apple's minimum touch target).
                 Button(action: close) {
                     Image(icon: "xmark")
@@ -203,6 +208,10 @@ struct TabCard: View {
                 if let icon = tab.favicon { Image(uiImage: icon).resizable().frame(width: 14, height: 14) }
                 Text(tab.isHome ? "起始页" : tab.title).font(.caption).lineLimit(1)
             }
+            // The title opens this card's tab too (it used to fall through to the card below).
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: open)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("tabCard")

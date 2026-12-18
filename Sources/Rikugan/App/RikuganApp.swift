@@ -24,6 +24,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         MainActor.assumeIsolated {
             SelfTestRunner.configureFromLaunchArguments()
             AppServices.shared.start()
+            ScriptSyncService.shared.start()
         }
         return true
     }
@@ -88,6 +89,7 @@ struct BrowserWindowHost: View {
                     TabRegistry.shared.focus(manager)
                     BackgroundHostContainer.shared.flush()
                     services.consumeSharedPendingItems()
+                    ScriptSyncService.shared.appBecameActive()
                 case .background, .inactive:
                     // Keep the current page's thumbnail for the tab switcher after a relaunch.
                     manager.activeTab?.captureThumbnail()

@@ -34,6 +34,7 @@ struct SettingsView: View {
                 }
                 Section("内容") {
                     NavigationLink { UserscriptManagerView(importKind: $importKind) } label: { Label("用户脚本", icon: "curlybraces") }
+                    NavigationLink { ScriptSyncSettingsView() } label: { Label("脚本同步", icon: "arrow.triangle.2.circlepath") }
                     NavigationLink { ExtensionManagerView(importKind: $importKind) } label: { Label("扩展", icon: "puzzlepiece.extension") }
                     NavigationLink { AdBlockSettingsView() } label: { Label("内容拦截", icon: "shield.lefthalf.filled") }
                     NavigationLink { SiteSettingsListView() } label: { Label("网站设置", icon: "slider.horizontal.3") }
