@@ -156,7 +156,9 @@ final class BrowserUITests: XCTestCase {
         app.buttons["更多"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let settings = app.buttons["设置与下载"]
         XCTAssertTrue(settings.waitForExistence(timeout: 5))
-        for _ in 0..<4 where !settings.isHittable { app.swipeUp() }
+        // The menu opens upwards from the toolbar, so its last item sits at the top, above the first screenful.
+        for _ in 0..<4 where !settings.isHittable { app.swipeDown(); sleep(1) }
+        XCTAssertTrue(settings.isHittable)
         shot(app, "23-Classic-Menu"); settings.tap()
         XCTAssertTrue(app.segmentedControls.buttons["斜切"].waitForExistence(timeout: 10))
         app.segmentedControls.buttons["斜切"].tap(); app.navigationBars.buttons["完成"].tap()
