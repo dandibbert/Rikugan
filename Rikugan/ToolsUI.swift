@@ -53,7 +53,7 @@ struct ReaderSheet: View {
             }
             .foregroundStyle(foreground)
             .background(theme.ignoresSafeArea())
-            .navigationTitle("阅读模式")
+            .pageTitle("阅读模式")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { Button("Aa") { preferences = true }.accessibilityLabel("阅读设置") }
                 ToolbarItem(placement: .cancellationAction) { Button("完成") { dismiss() } }
@@ -117,7 +117,7 @@ struct ReaderPreferencesView: View {
                 Text("设置保存在当前身份中，并应用到之后打开的阅读模式。正文提取不会修改原网页。")
                     .font(.footnote).foregroundStyle(.secondary)
             }
-            .navigationTitle("阅读设置")
+            .pageTitle("阅读设置")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
         }
     }
@@ -146,7 +146,7 @@ struct MediaSheet: View {
                         Button("下载") { if let raw = item["url"] as? String, let url = URL(string: raw) { model.downloadCenter.start(url: url, from: tab) } }.font(.subheadline)
                     }
                 }
-            }.navigationTitle("媒体")
+            }.pageTitle("媒体")
                 .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("刷新") { Task { await load() } } } }
         }.task { await load() }
     }
@@ -175,7 +175,7 @@ struct ImageSheet: View {
                             }
                     }
                 }.padding(8)
-            }.navigationTitle("图片 \(selected.count)/\(urls.count)")
+            }.pageTitle("图片 \(selected.count)/\(urls.count)")
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) { Button(selected.count == urls.count ? "取消" : "全选") { selected = selected.count == urls.count ? [] : Set(urls) } }
                     ToolbarItem(placement: .topBarTrailing) { Button("保存所选") { Task { await save(Array(selected)) } }.disabled(selected.isEmpty) }
@@ -266,7 +266,7 @@ struct QRSheet: View {
                 Button("用相机扫描") { camera = true }
                 PhotosPicker("从照片识别", selection: $photo, matching: .images)
                 if !scanned.isEmpty { Text(scanned).font(.headline).textSelection(.enabled) }
-            }.padding().navigationTitle("二维码")
+            }.padding().pageTitle("二维码")
         }
         .sheet(isPresented: $camera) { CameraScanner { scanned = $0; camera = false } }
         .onChange(of: photo) { _, item in
@@ -361,7 +361,7 @@ struct TranslateSheet: View {
                 }
                 Button(original ? "显示译文" : "显示原文") { Task { await toggle() } }.disabled(rows.isEmpty)
                 Text("翻译层目前是 Apple 设备端 Translation。换 provider 时实现 Translation 调用点即可，页面替换逻辑不用重写。未下载的语言包会由系统提示，不会假装已经译完。").font(.footnote).foregroundStyle(.secondary)
-            }.navigationTitle("翻译网页")
+            }.pageTitle("翻译网页")
                 .translationTask(configuration) { session in await translate(session) }
         }.task { await collect() }
     }
@@ -385,11 +385,13 @@ struct TranslateSheet: View {
             translatedPairs = pairs
             guard let data = try? JSONSerialization.data(withJSONObject: pairs), let json = String(data: data, encoding: .utf8) else { return }
             _ = await PageTools.call("RikuganPageTools.applyTexts(\(json))", in: tab.webView)
+            tab.translated = true
             status = "已替换 \(responses.count) 段文字，版面结构保持为原来的文本节点。"
         } catch { status = "翻译没有完成：\(error.localizedDescription)" }
     }
     private func toggle() async {
         original.toggle()
+        tab.translated = !original
         if original { _ = await PageTools.call("RikuganPageTools.restoreTexts()", in: tab.webView) }
         else if !translatedPairs.isEmpty,
                 let data = try? JSONSerialization.data(withJSONObject: translatedPairs),
@@ -422,6 +424,9 @@ struct SiteSettingsSheet: View {
                     }
                     Picker("外部 App", selection: optional(\.externalNavigation)) { Text("跟随全局").tag(Optional<String>.none); Text("询问").tag(Optional("ask")); Text("允许").tag(Optional("allow")); Text("禁止").tag(Optional("block")) }
                     toggle("用户脚本", key: \.userScriptsEnabled, reload: true)
+                    Toggle("扩展", isOn: Binding(get: { tab.session?.extensionsAllowed(on: host) ?? true }, set: { value in
+                        tab.session?.setExtensions(allowed: value, on: host); tab.webView.reload()
+                    })).disabled(tab.isPrivate)
                     toggle("JavaScript", key: \.javascriptEnabled, reload: true)
                     Picker("弹窗", selection: optional(\.popups)) { Text("跟随").tag(String?.none); Text("允许").tag(Optional("allow")); Text("询问").tag(Optional("ask")); Text("禁止").tag(Optional("block")) }
                     Section("网页权限") {
@@ -430,7 +435,7 @@ struct SiteSettingsSheet: View {
                         }
                     }
                 }
-            }.navigationTitle(host.isEmpty ? "站点设置" : host)
+            }.pageTitle(host.isEmpty ? "站点设置" : host)
         }
     }
     private func snapshot() -> SiteSettings { model.profile.site(for: host) ?? SiteSettings(host: host) }
@@ -471,9 +476,9 @@ struct ConsoleSheet: View {
         NavigationStack {
             VStack {
                 TextEditor(text: $source).font(.system(.footnote, design: .monospaced)).frame(minHeight: 120)
-                Button("运行") { run() }.buttonStyle(.borderedProminent)
+                Button("运行") { run() }.modifier(ProminentButton())
                 ScrollView { Text(result).font(.footnote).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled) }
-            }.padding().navigationTitle("实验控制台")
+            }.padding().pageTitle("实验控制台")
         }
     }
     private func run() {
@@ -508,7 +513,7 @@ struct AutofillSheet: View {
                         }
                     }.contextMenu { Button("编辑") { draft = item; editing = true } }
                 }.onDelete(perform: deleteItems)
-            }.navigationTitle("自动填充")
+            }.pageTitle("自动填充")
                 .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("添加", systemImage: "plus") { editing = true } } }
                 .onAppear {
                     do { items = try AutofillVault.loadChecked(profile: model.profile.id) }
@@ -573,7 +578,7 @@ struct AutofillEditor: View {
                     SecureField("卡号", text: $draft.secret).keyboardType(.numberPad)
                     TextField("支付标签", text: $draft.paymentLabel); TextField("末四位（可留空自动生成）", text: $draft.paymentLast4).keyboardType(.numberPad)
                 }
-            }.navigationTitle("钥匙串条目")
+            }.pageTitle("钥匙串条目")
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("保存") { if save() { dismiss() } } }; ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
         }
     }
@@ -613,7 +618,7 @@ struct ContentBlockingView: View {
             }
             if let error = model.session?.contentRuleError { Text(error).font(.footnote).foregroundStyle(.red) }
             Text("网络和元素隐藏规则编译为 WKContentRuleList。只解析兼容子集；不支持的语法不会扩大成无条件拦截，最多约 1500 条网络规则。").font(.footnote).foregroundStyle(.secondary)
-        }.navigationTitle("内容拦截")
+        }.pageTitle("内容拦截")
     }
     private func setting(_ key: WritableKeyPath<BrowserSettings, Bool>) -> Binding<Bool> {
         Binding(get: { model.profile.settings[keyPath: key] }, set: { value in model.updateProfile(model.profile.id) { $0.settings[keyPath: key] = value }; rebuild() })
@@ -644,7 +649,7 @@ struct FontSettingsView: View {
             }
             Button("安装字体文件") { importing = true }
             Text("列表包含系统字体，以及通过描述文件安装后能被 UIFont 看到的字体。可导入 ttf/otf/ttc；仅替换文本，保留图标、符号和代码字体。动态内容会继续应用；站点设置可以单独覆盖或关闭。").font(.footnote).foregroundStyle(.secondary)
-        }.navigationTitle("网页字体")
+        }.pageTitle("网页字体")
             .fileImporter(isPresented: $importing, allowedContentTypes: [.font, .data], allowsMultipleSelection: false) { result in
                 if case .success(let urls) = result, let url = urls.first { do { try model.importFont(url) } catch { model.message = error.localizedDescription } }
             }
@@ -658,7 +663,7 @@ struct CapabilityView: View {
                 HStack { Text(entry.api).font(.headline); Spacer(); Text(entry.level).font(.caption.weight(.semibold)).foregroundStyle(entry.level == "Unsupported" ? .red : entry.level == "Partial" ? .orange : .green) }
                 Text(entry.note).font(.footnote).foregroundStyle(.secondary)
             }
-        }.navigationTitle("扩展 API")
+        }.pageTitle("扩展 API")
     }
 }
 

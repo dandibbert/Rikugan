@@ -1,5 +1,13 @@
 # Rikugan · 六眼
 
+## 两套界面
+
+设置 → **界面风格** 可在「斜切」（默认）和「经典」之间切换，对所有身份生效。两套界面共用标签、书签、扩展、脚本和设置，切换不会丢失数据。
+
+斜切界面的用法：底栏红色「六」按钮打开六项开关（外观、拦截、脚本、扩展、翻译、阅读），上面六个小灯显示当前网页的状态；面板里的「全部功能」按类列出其余工具，并记住最近用过的三项；黑色数字块是标签页，可在同一页切换或新建身份。「脚本」「扩展」「拦截」在网页上只改当前网站，切换后页面会重新载入。系统开启「减弱动态效果」时不播放动画。
+
+标题字体为 WDXL Lubrifont SC（SIL OFL 1.1，已裁剪为常用简体字，许可证见 `Rikugan/Resources/WDXLLubrifontSC-OFL.txt`）。
+
 ## 0.4.0 · 分享安装与跨页面脚本通信
 
 新增 `.user.js` 文件/源码分享，多条消息不再共用单个覆盖槽；主 App 逐个展示脚本源码与权限并等待确认。设置中的「待处理分享」可继续或移除。新增 GM_addValueChangeListener / GM_removeValueChangeListener、GM.* 异步对应接口和跨标签/iframe 存储镜像。GM XHR 支持实际取消、超时、进度和 FormData/二进制正文；GM 存储可往返常见特殊类型。扩展可从工具栏直接打开 popup。设置新增「真机验收诊断」，用于重签后检查 App Group、Share Extension 和 WebKit 宿主并导出脱敏报告。下载文件名为 `Rikugan-0.4.0-unsigned.ipa`；设备签名和第三方扩展兼容仍以实际设备验证为准。
@@ -101,7 +109,7 @@ cp -R build/Build/Products/Release-iphoneos/Rikugan.app dist/Payload/
 
 ## 主要目录
 
-`Models.swift`：数据结构、脚本元数据、URL 权限与 ZIP 检查。`FeatureModels.swift` / `StateMigration.swift`：标签组、站点设置、备份和 schema 1 升级。`AppModel.swift`：持久化与身份切换。`BrowserSession.swift`：浏览器与下载。`ExtensionHost.swift` / `ExtensionPackage.swift`：WebExtension 宿主、CRX 和兼容表。`AdBlockEngine.swift`：广告规则子集。`UserScriptEngine.swift` / `UserscriptRuntime.js`：隔离桥接与 GM API。`PageTools.js`：暗黑、阅读、查找、元素选择和填充。`BrowserUI.swift` / `AddonsUI.swift` / `ToolsUI.swift`：界面。`ShareExtension/`：系统分享。`Tests` / `UITests`：测试。
+`Models.swift`：数据结构、脚本元数据、URL 权限与 ZIP 检查。`FeatureModels.swift` / `StateMigration.swift`：标签组、站点设置、备份和 schema 1 升级。`AppModel.swift`：持久化与身份切换。`BrowserSession.swift`：浏览器与下载。`ExtensionHost.swift` / `ExtensionPackage.swift`：WebExtension 宿主、CRX 和兼容表。`AdBlockEngine.swift`：广告规则子集。`UserScriptEngine.swift` / `UserscriptRuntime.js`：隔离桥接与 GM API。`PageTools.js`：暗黑、阅读、查找、元素选择和填充。`BrowserUI.swift` / `AddonsUI.swift` / `ToolsUI.swift`：经典界面与共用页面。`SlantTheme.swift` / `SlantBrowser.swift` / `SlantScreens.swift`：斜切界面。`SiteControls.swift`：按网站开关。`ShareExtension/`：系统分享。`Tests` / `UITests`：测试。
 
 ## Apple / WebKit 参考
 

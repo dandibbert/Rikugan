@@ -6,16 +6,52 @@ struct AddonsView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var session: BrowserSession
+    @Environment(\.slant) private var slant
     @State private var kind = 0
-    @State private var importFile = false
-    @State private var enterURL = false
+    @State var importFile = false
+    @State var enterURL = false
     @State private var scriptURL = ""
-    @State private var confirmDemo = false
-    @State private var toggling = Set<UUID>()
-    @State private var storePrompt = false
+    @State var confirmDemo = false
+    @State var toggling = Set<UUID>()
+    @State var storePrompt = false
     @State private var storeText = ""
+    init(session: BrowserSession) { self.session = session }
+    func later(_ action: @escaping () -> Void) { dismiss(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: action) }
+    func setScript(_ script: UserScript, enabled: Bool) {
+        model.updateProfile(session.profileID) { profile in if let index = profile.scripts.firstIndex(where: { $0.id == script.id }) { profile.scripts[index].enabled = enabled } }
+        session.commands.removeAll { $0.scriptID == script.id }; session.refreshScripts()
+    }
+    func deleteScript(_ script: UserScript) {
+        model.updateProfile(session.profileID) { $0.scripts.removeAll { $0.id == script.id } }
+        session.commands.removeAll { $0.scriptID == script.id }; session.refreshScripts()
+    }
     var body: some View {
         NavigationStack {
+            Group { if slant { slantList } else { classicList } }
+                .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("完成") { dismiss() }.accessibilityIdentifier("addons.done") } }
+                .fileImporter(isPresented: $importFile, allowedContentTypes: [.zip, .javaScript, .plainText, .folder, .data], allowsMultipleSelection: false) { result in
+                    switch result {
+                    case .success(let urls): if let url = urls.first { dismiss(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { model.handleFile(url) } }
+                    case .failure(let error): model.message = error.localizedDescription
+                    }
+                }
+                .alert("用户脚本直链", isPresented: $enterURL) {
+                    TextField("https://…/script.user.js", text: $scriptURL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    Button("取消", role: .cancel) {}
+                    Button("读取") { dismiss(); Task { try? await Task.sleep(nanoseconds: 350_000_000); await model.importScriptURL(scriptURL) } }
+                } message: { Text("先读取并展示源码与权限，不会自动执行。") }
+                .alert("商店链接或扩展 ID", isPresented: $storePrompt) {
+                    TextField("chromewebstore 或 a-p 共 32 位 ID", text: $storeText).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    Button("取消", role: .cancel) {}
+                    Button("下载") { let value = storeText; dismiss(); Task { try? await Task.sleep(nanoseconds: 350_000_000); await session.installFromStore(value) } }
+                } message: { Text("会下载 CRX 并进入权限确认。商店若拒绝未签名客户端，会显示失败原因，不会假装已安装。") }
+                .alert("安装自检组件？", isPresented: $confirmDemo) {
+                    Button("取消", role: .cancel) {}
+                    Button("安装示例") { dismiss(); Task { try? await Task.sleep(nanoseconds: 350_000_000); await model.installDemos() } }
+                } message: { Text("安装示例扩展和脚本。扩展申请 tabs、storage、scripting、declarativeNetRequest，以及 example.com 和 127.0.0.1 的访问权限；DNR 仅阻断名为 extension-blocked 的测试路径。") }
+        }
+    }
+    private var classicList: some View {
             List {
                 Picker("组件类型", selection: $kind) { Text("浏览器扩展").tag(0); Text("用户脚本").tag(1) }.pickerStyle(.segmented)
                 if kind == 0 {
@@ -61,28 +97,12 @@ struct AddonsView: View {
                                     }
                                 }.buttonStyle(.plain)
                                 Spacer()
-                                Toggle("启用", isOn: Binding(get: { script.enabled }, set: { enabled in
-                                    model.updateProfile(session.profileID) { profile in if let index = profile.scripts.firstIndex(where: { $0.id == script.id }) { profile.scripts[index].enabled = enabled } }
-                                    session.commands.removeAll { $0.scriptID == script.id }; session.refreshScripts()
-                                })).labelsHidden().accessibilityLabel("启用 " + script.name)
+                                Toggle("启用", isOn: Binding(get: { script.enabled }, set: { setScript(script, enabled: $0) })).labelsHidden().accessibilityLabel("启用 " + script.name)
                             }
                             .contextMenu {
-                                Button("编辑") { model.scriptDraft = ScriptDraft(source: script.source, existingID: script.id) }
-                                Button("检查更新") { Task { if let text = await model.checkScriptUpdate(script) { model.scriptDraft = ScriptDraft(source: text, existingID: script.id) } } }
-                                Button("重新安装") { Task { await model.reinstallScript(script) } }
-                                Button("导出") {
-                                    let url = FileManager.default.temporaryDirectory.appendingPathComponent("Rikugan-" + script.id.uuidString + ".user.js")
-                                    do { try script.source.write(to: url, atomically: true, encoding: .utf8); BrowserPresentation.share([url]) }
-                                    catch { model.message = error.localizedDescription }
-                                }
-                                Button("删除", role: .destructive) {
-                                    model.updateProfile(session.profileID) { $0.scripts.removeAll { $0.id == script.id } }
-                                    session.commands.removeAll { $0.scriptID == script.id }; session.refreshScripts()
-                                }
+                                scriptMenu(script)
                             }
-                            .swipeActions { Button("删除", role: .destructive) {
-                                model.updateProfile(session.profileID) { $0.scripts.removeAll { $0.id == script.id } }; session.commands.removeAll { $0.scriptID == script.id }; session.refreshScripts()
-                            } }
+                            .swipeActions { Button("删除", role: .destructive) { deleteScript(script) } }
                         }
                     } footer: { Text("脚本只在匹配的网站运行。GM 存储按身份和脚本隔离。保存、启停或删除后请刷新已打开的页面。") }
                 }
@@ -98,29 +118,18 @@ struct AddonsView: View {
                     Button("安装功能自检示例", systemImage: "checkmark.seal") { confirmDemo = true }.accessibilityIdentifier("addons.demo")
                     Text("示例只匹配 example.com 和本机测试站点，用于检查脚本注入、GM 存储、扩展后台通信、storage 与弹窗。").font(.caption).foregroundStyle(.secondary)
                 }
-            }.navigationTitle("扩展与脚本")
-                .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("完成") { dismiss() }.accessibilityIdentifier("addons.done") } }
-                .fileImporter(isPresented: $importFile, allowedContentTypes: [.zip, .javaScript, .plainText, .folder, .data], allowsMultipleSelection: false) { result in
-                    switch result {
-                    case .success(let urls): if let url = urls.first { dismiss(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { model.handleFile(url) } }
-                    case .failure(let error): model.message = error.localizedDescription
-                    }
-                }
-                .alert("用户脚本直链", isPresented: $enterURL) {
-                    TextField("https://…/script.user.js", text: $scriptURL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    Button("取消", role: .cancel) {}
-                    Button("读取") { dismiss(); Task { try? await Task.sleep(nanoseconds: 350_000_000); await model.importScriptURL(scriptURL) } }
-                } message: { Text("先读取并展示源码与权限，不会自动执行。") }
-                .alert("商店链接或扩展 ID", isPresented: $storePrompt) {
-                    TextField("chromewebstore 或 a-p 共 32 位 ID", text: $storeText).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    Button("取消", role: .cancel) {}
-                    Button("下载") { let value = storeText; dismiss(); Task { try? await Task.sleep(nanoseconds: 350_000_000); await session.installFromStore(value) } }
-                } message: { Text("会下载 CRX 并进入权限确认。商店若拒绝未签名客户端，会显示失败原因，不会假装已安装。") }
-                .alert("安装自检组件？", isPresented: $confirmDemo) {
-                    Button("取消", role: .cancel) {}
-                    Button("安装示例") { dismiss(); Task { try? await Task.sleep(nanoseconds: 350_000_000); await model.installDemos() } }
-                } message: { Text("安装示例扩展和脚本。扩展申请 tabs、storage、scripting、declarativeNetRequest，以及 example.com 和 127.0.0.1 的访问权限；DNR 仅阻断名为 extension-blocked 的测试路径。") }
+            }.pageTitle("扩展与脚本")
+    }
+    @ViewBuilder func scriptMenu(_ script: UserScript) -> some View {
+        Button("编辑") { model.scriptDraft = ScriptDraft(source: script.source, existingID: script.id) }
+        Button("检查更新") { Task { if let text = await model.checkScriptUpdate(script) { model.scriptDraft = ScriptDraft(source: text, existingID: script.id) } } }
+        Button("重新安装") { Task { await model.reinstallScript(script) } }
+        Button("导出") {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("Rikugan-" + script.id.uuidString + ".user.js")
+            do { try script.source.write(to: url, atomically: true, encoding: .utf8); BrowserPresentation.share([url]) }
+            catch { model.message = error.localizedDescription }
         }
+        Button("删除", role: .destructive) { deleteScript(script) }
     }
 }
 
@@ -161,7 +170,7 @@ struct ExtensionDetails: View {
                     if let context = session.contexts[record.id], !context.errors.isEmpty { Section("运行时诊断") { Text(context.errors.map(\.localizedDescription).joined(separator: "\n")).font(.footnote).textSelection(.enabled) } }
                     if let error = session.extensionErrors[record.id] { Section("加载错误") { Text(error).font(.footnote).foregroundStyle(.red).textSelection(.enabled) } }
                     Section { Button("删除扩展", role: .destructive) { deleting = true } }
-                }.navigationTitle("扩展详情").navigationBarTitleDisplayMode(.inline)
+                }.pageTitle("扩展详情").navigationBarTitleDisplayMode(.inline)
                     .confirmationDialog("删除扩展和本身份中的扩展数据？", isPresented: $deleting, titleVisibility: .visible) { Button("删除", role: .destructive) { session.removeExtension(record); dismiss() } }
             } else { ContentUnavailableView("扩展已删除", systemImage: "puzzlepiece.extension") }
         }
@@ -189,7 +198,7 @@ struct ExtensionInstaller: View {
                 }
                 if !prepared.warnings.isEmpty { Section("WebKit 诊断") { Text(prepared.warnings).font(.footnote).foregroundStyle(.orange) } }
                 Section { Text("只安装你信任的扩展。扩展能读取获授权页面上的内容，包括你登录后看到的信息。安装仅影响当前身份。此版本不验证扩展商店签名，也不自动更新扩展。").font(.footnote).foregroundStyle(.secondary) }
-            }.navigationTitle("安装扩展").navigationBarTitleDisplayMode(.inline)
+            }.pageTitle("安装扩展").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.disabled(installing) }
                     ToolbarItem(placement: .confirmationAction) { Button(installing ? "加载中…" : "允许并安装") {
@@ -247,7 +256,7 @@ struct ScriptEditor: View {
                         Section { Text("只运行可信源码。页面环境中的脚本可以访问页面 JavaScript；带 GM 原生权限的脚本保持隔离。保存后刷新网页生效，不会自动更新脚本。").font(.footnote).foregroundStyle(.secondary) }
                     }
                 }
-            }.navigationTitle(draft.existingID == nil ? "安装用户脚本" : "编辑用户脚本").navigationBarTitleDisplayMode(.inline)
+            }.pageTitle(draft.existingID == nil ? "安装用户脚本" : "编辑用户脚本").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.disabled(saving).accessibilityIdentifier("script.cancel") }
                     ToolbarItem(placement: .confirmationAction) { Button(saving ? "保存中…" : (draft.existingID == nil ? "保存并启用" : "保存")) {

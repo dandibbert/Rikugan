@@ -189,7 +189,7 @@ struct BackupPreviewSheet: View {
                     Button("合并标签和书签，导入设置") { perform(merge: true) }
                     Button("替换标签和书签，导入设置", role: .destructive) { replace = true }
                 }
-            }.navigationTitle("确认导入")
+            }.pageTitle("确认导入")
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
                 .confirmationDialog("替换当前身份的标签、分组和书签？", isPresented: $replace, titleVisibility: .visible) {
                     Button("替换", role: .destructive) { perform(merge: false) }

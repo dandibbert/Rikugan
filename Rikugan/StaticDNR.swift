@@ -185,9 +185,10 @@ extension BrowserSession {
 }
 
 extension BrowserTab {
-    func syncExtensionDNR() {
+    func syncExtensionDNR(forHost upcomingHost: String? = nil) {
         guard let view = existingWebView else { return }
-        let wanted = isPrivate ? [:] : session?.extensionDNRLists ?? [:]
+        let allowed = session?.extensionsAllowed(on: upcomingHost ?? host) ?? true
+        let wanted = isPrivate || !allowed ? [:] : session?.extensionDNRLists ?? [:]
         for (id, previous) in appliedExtensionDNR where wanted[id] !== previous {
             view.configuration.userContentController.remove(previous); appliedExtensionDNR[id] = nil
         }

@@ -214,6 +214,7 @@ import Combine
     @Published var isHome: Bool
     @Published var pageError: String?
     @Published var desktop: Bool
+    @Published var translated = false
     private var observations: [NSKeyValueObservation] = []
     private var restored = false
     var isPrivate: Bool
@@ -301,6 +302,19 @@ import Combine
         recoveryState = nil; isSuspended = false
         makeWebView().load(URLRequest(url: url)); session?.persistTabs()
     }
+    /// Leaves the page and shows the start page in the same tab. The page stays in history.
+    func goHome() {
+        guard !isHome else { return }
+        if session?.model?.downloadCenter.hasActiveDownload(tabID: id) == true { session?.addTab(isPrivate: isPrivate, groupID: groupID); return }
+        session?.commands.removeAll { $0.tabID == id }
+        releaseWebView()
+        recoveryState = nil; restored = true; isSuspended = false; pageError = nil; translated = false
+        progress = 0; isLoading = false; canGoBack = false; canGoForward = false; autoRefreshSeconds = 0
+        address = ""; pageTitle = "新标签页"; isHome = true
+        session?.thumbnails[id] = nil; session?.favicons[id] = nil
+        if !isPrivate { session?.extensionController.didChangeTabProperties([.URL, .title], for: self) }
+        session?.persistTabs()
+    }
     func loadInput(_ input: String) {
         let engine = session?.profile.searchEngine ?? "https://www.google.com/search?q="
         let custom = session?.profile.settings.customEngines ?? []
@@ -363,7 +377,7 @@ import Combine
 
 extension BrowserTab: WKNavigationDelegate, WKUIDelegate {
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
-        isHome = false; restored = true
+        isHome = false; restored = true; translated = false
         scriptEngine.resetDocument()
         pageError = nil; session?.commands.removeAll { $0.tabID == id }
     }
@@ -387,7 +401,7 @@ extension BrowserTab: WKNavigationDelegate, WKUIDelegate {
         preferences.allowsContentJavaScript = site?.javascriptEnabled ?? true
         guard let url = navigationAction.request.url else { decisionHandler(.cancel, preferences); return }
         if navigationAction.targetFrame?.isMainFrame == true, ["http", "https"].contains(url.scheme ?? "") {
-            syncContentRules(forHost: url.host)
+            syncContentRules(forHost: url.host); syncExtensionDNR(forHost: url.host)
         }
         if let kind = InternalPages.kind(url) {
             decisionHandler(.cancel, preferences)

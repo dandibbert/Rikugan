@@ -118,6 +118,7 @@ extension BrowserSession {
         for pattern in record.requestedPatterns where !record.allowedPatterns.contains(pattern) {
             if let match = try? WKWebExtension.MatchPattern(string: pattern) { context.setPermissionStatus(.deniedExplicitly, for: match) }
         }
+        applySitePermissions(to: context, record: record)
         try extensionController.load(context)
         contexts[record.id] = context; extensionErrors.removeValue(forKey: record.id)
         if ready {
@@ -183,6 +184,7 @@ extension BrowserSession {
         }
         if let match = try? WKWebExtension.MatchPattern(string: pattern) {
             contexts[record.id]?.setPermissionStatus(allowed ? .grantedExplicitly : .deniedExplicitly, for: match)
+            if let context = contexts[record.id] { applySitePermissions(to: context, record: record) }
         }
     }
     func performExtension(_ id: UUID, targetTab: BrowserTab? = nil) {

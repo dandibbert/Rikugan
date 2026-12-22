@@ -15,7 +15,7 @@ struct ExtensionManifestView: View {
             ScrollView([.horizontal, .vertical]) {
                 Text(manifestText).font(.system(.caption, design: .monospaced)).textSelection(.enabled).padding()
             }
-        }.navigationTitle("manifest.json")
+        }.pageTitle("manifest.json")
     }
     private var manifestText: String {
         do {

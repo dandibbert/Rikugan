@@ -4,12 +4,13 @@ import UniformTypeIdentifiers
 
 struct RootView: View {
     @EnvironmentObject var model: AppModel
+    @Environment(\.slant) private var slant
     var body: some View {
         Group {
             if let session = model.session { BrowserShell(session: session).id(session.profileID) }
             else { ProgressView("正在打开 Rikugan") }
         }
-        .tint(.indigo)
+        .tint(slant ? Slant.ink : .indigo)
         .sheet(item: $model.scriptDraft, onDismiss: model.scriptEditorDidDismiss) { ScriptEditor(draft: $0) }
         .sheet(item: $model.preparedExtension) { ExtensionInstaller(prepared: $0) }
         .onChange(of: model.message) { _, value in
@@ -24,22 +25,27 @@ struct RootView: View {
     }
 }
 
-enum BrowserPanel: String, Identifiable { case addons, profiles, tabs, library, settings, commands; var id: String { rawValue } }
+enum BrowserPanel: String, Identifiable { case addons, profiles, tabs, library, settings, commands, history, downloads; var id: String { rawValue } }
 
 struct BrowserShell: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.openWindow) private var openWindow
     @ObservedObject var session: BrowserSession
+    @Environment(\.slant) private var slant
     @State private var panel: BrowserPanel?
+    @State private var tabsOpen = false
+    @State private var sidebar = true
     var body: some View {
         Group {
-            if sizeClass == .regular { iPad } else { phone }
+            if slant { slantShell }
+            else if sizeClass == .regular { iPad } else { phone }
         }
-        .overlay { if !session.ready { ZStack { Color(uiColor: .systemBackground).opacity(0.93); ProgressView("正在载入身份与扩展…") } } }
+        .overlay { if slant && !session.ready { SlantLoading() } else if !session.ready { ZStack { Color(uiColor: .systemBackground).opacity(0.93); ProgressView("正在载入身份与扩展…") } } }
         .onChange(of: session.requestedPanel) { _, value in
             guard let value else { return }
-            if value == "dismiss" { panel = nil; session.requestedPanel = nil; return }
+            if value == "dismiss" { panel = nil; tabsOpen = false; session.requestedPanel = nil; return }
+            tabsOpen = false
             panel = value == "settings" ? .settings : .addons
             session.requestedPanel = nil
         }
@@ -52,11 +58,32 @@ struct BrowserShell: View {
             case .library: LibraryView(session: session)
             case .settings: SettingsView(session: session)
             case .commands: CommandsView(session: session)
+            case .history: LibraryView(session: session, selection: 1)
+            case .downloads: DownloadsView(center: model.downloadCenter)
             }
         }
     }
+    @ViewBuilder private var slantShell: some View {
+        if sizeClass == .regular {
+            HStack(spacing: 0) {
+                if sidebar {
+                    TabsView(session: session, embedded: true, openWindow: { let tab = session.addTab(activate: false); openWindow(value: tab.id) })
+                        .frame(width: 330).overlay(alignment: .trailing) { Rectangle().fill(Slant.edge).frame(width: 4).ignoresSafeArea() }
+                }
+                phone
+            }
+        } else {
+            phone.slantCover(isPresented: $tabsOpen, immediate: model.keepsTabsOpen) {
+                TabsView(session: session, onClose: { tabsOpen = false })
+            }.onAppear { if model.keepsTabsOpen { tabsOpen = true; DispatchQueue.main.async { model.keepsTabsOpen = false } } }
+        }
+    }
+    private func open(_ item: BrowserPanel) {
+        guard slant, item == .tabs else { panel = item; return }
+        if sizeClass == .regular { sidebar.toggle() } else { tabsOpen = true }
+    }
     private var phone: some View {
-        Group { if let tab = session.activeTab { BrowserPage(tab: tab, session: session, openPanel: { panel = $0 }).id(tab.id) } else { ProgressView() } }
+        Group { if let tab = session.activeTab { BrowserPage(tab: tab, session: session, openPanel: { open($0) }).id(tab.id) } else { ProgressView() } }
     }
     private var iPad: some View {
         NavigationSplitView {
@@ -125,24 +152,46 @@ struct BrowserPage: View {
     @ObservedObject var tab: BrowserTab
     @ObservedObject var session: BrowserSession
     var openPanel: (BrowserPanel) -> Void
-    @State private var input = ""
-    @State private var showFind = false
-    @State private var findText = ""
-    @State private var findIndex = 0
-    @State private var findTotal = 0
-    @State private var suggestions: [OmniboxSuggestion] = []
-    @State private var tool: ToolSheet?
-    @FocusState private var addressFocused: Bool
-    private var barOnTop: Bool { model.profile.settings.addressBar == "top" }
+    @Environment(\.slant) var slant
+    @Environment(\.accessibilityReduceMotion) var reduced
+    @State var input = ""
+    @State var showFind = false
+    @State var findText = ""
+    @State var findIndex = 0
+    @State var findTotal = 0
+    @State var suggestions: [OmniboxSuggestion] = []
+    @State var tool: ToolSheet?
+    @State var trayOpen = false
+    @State var everythingOpen = false
+    @FocusState var addressFocused: Bool
+    var barOnTop: Bool { model.profile.settings.addressBar == "top" }
+
+    init(tab: BrowserTab, session: BrowserSession, openPanel: @escaping (BrowserPanel) -> Void) {
+        self.tab = tab; self.session = session; self.openPanel = openPanel
+    }
 
     var body: some View {
+        page
+            .slantCover(isPresented: $everythingOpen) {
+                SlantEverything(tab: tab, session: session, close: { action in
+                    everythingOpen = false
+                    guard let action else { return }
+                    // Wait until the sweep has uncovered the page again.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + (reduced ? 0.05 : 0.46)) { perform(action) }
+                })
+            }
+    }
+    private var page: some View {
         VStack(spacing: 0) {
-            if barOnTop { chrome }
+            if barOnTop { anyChrome }
             ZStack(alignment: .bottom) {
                 ZStack {
-                    if tab.isHome { HomeView(session: session, openPanel: openPanel) }
-                    else { WebSurface(webView: tab.webView) }
-                    if let error = tab.pageError {
+                    if tab.isHome {
+                        if slant { SlantHome(session: session, openPanel: openPanel).zIndex(1).transition(.slantReveal(reduced: reduced)) }
+                        else { HomeView(session: session, openPanel: openPanel) }
+                    } else { WebSurface(webView: tab.webView).transition(.identity) }
+                    if let error = tab.pageError, slant { slantError(error).zIndex(2) }
+                    else if let error = tab.pageError {
                         VStack(spacing: 16) {
                             Image(systemName: "wifi.exclamationmark").font(.largeTitle)
                             Text("页面未能载入").font(.headline)
@@ -151,7 +200,9 @@ struct BrowserPage: View {
                         }.padding(28).frame(maxWidth: 360).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24)).padding()
                     }
                 }
-                if addressFocused && !suggestions.isEmpty {
+                .animation(slant && !reduced ? Slant.curve(0.24) : nil, value: tab.isHome)
+                if slant { slantOverlays }
+                else if addressFocused && !suggestions.isEmpty {
                     ScrollView {
                         VStack(spacing: 0) {
                             ForEach(suggestions) { item in
@@ -164,7 +215,8 @@ struct BrowserPage: View {
                     }.frame(maxHeight: 220).background(.regularMaterial)
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
-            if showFind {
+            if showFind && slant { slantFind }
+            else if showFind {
                 HStack {
                     TextField("在页面中查找", text: $findText).onSubmit { Task { await runFind(1) } }.submitLabel(.search)
                     Text(findTotal == 0 ? "0" : "\(findIndex) / \(findTotal)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
@@ -173,13 +225,18 @@ struct BrowserPage: View {
                     Button { showFind = false; tab.clearFind() } label: { Image(systemName: "xmark.circle.fill") }
                 }.padding().background(.bar)
             }
-            if tab.isLoading { ProgressView(value: tab.progress).progressViewStyle(.linear) }
-            if !barOnTop { chrome }
+            if tab.isLoading && !slant { ProgressView(value: tab.progress).progressViewStyle(.linear) }
+            if !barOnTop { anyChrome }
         }
-        .onAppear { input = tab.isHome ? "" : tab.address; tab.visiblePageCount += 1; tab.lastActiveAt = Date(); tab.restoreIfNeeded() }
+        .background { if slant { Slant.paper.ignoresSafeArea() } }
+        .onAppear { input = shownAddress; tab.visiblePageCount += 1; tab.lastActiveAt = Date(); tab.restoreIfNeeded() }
         .onDisappear { tab.visiblePageCount = max(0, tab.visiblePageCount - 1) }
-        .onChange(of: tab.address) { _, value in if !addressFocused { input = value } }
-        .onChange(of: addressFocused) { _, value in if value { input = tab.isHome ? "" : tab.address }; refreshSuggestions() }
+        .onChange(of: tab.address) { _, _ in if !addressFocused { input = shownAddress } }
+        .onChange(of: slant) { _, _ in if !addressFocused { input = shownAddress } }
+        .onChange(of: addressFocused) { _, value in
+            if value { input = tab.isHome ? "" : tab.address; trayOpen = false } else if slant { input = shownAddress }
+            refreshSuggestions()
+        }
         .onChange(of: input) { _, _ in refreshSuggestions() }
         .sheet(item: $tool) { item in
             switch item {
@@ -198,6 +255,13 @@ struct BrowserPage: View {
             }
         }
     }
+    /// Classic shows the whole address; the slanted bar shows the site and the full address while editing.
+    private var shownAddress: String {
+        if tab.isHome { return "" }
+        guard slant, let host = URL(string: tab.address)?.host, !host.isEmpty else { return tab.address }
+        return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+    }
+    @ViewBuilder private var anyChrome: some View { if slant { slantChrome } else { chrome } }
     private var chrome: some View {
         VStack(spacing: 10) {
             HStack(spacing: 10) {
@@ -267,7 +331,7 @@ struct BrowserPage: View {
         .accessibilityLabel("更多")
         .contextMenu { ForEach(ShortcutCatalog.all, id: \.id) { item in Button(item.title) { shortcut(item.id) } } }
     }
-    private func shortcut(_ id: String) {
+    func shortcut(_ id: String) {
         switch id {
         case "newTab": session.addTab()
         case "closeTab": session.close(tab)
@@ -282,7 +346,7 @@ struct BrowserPage: View {
         default: break
         }
     }
-    private func cycleDark() {
+    func cycleDark() {
         let order = ["off", "auto", "on"]
         let index = order.firstIndex(of: model.profile.settings.darkMode) ?? -1
         let next = order[(index + 1) % order.count]
@@ -290,12 +354,12 @@ struct BrowserPage: View {
         tab.applyDecorations()
     }
     private func refreshSuggestions() { suggestions = addressFocused ? Omnibox.suggestions(input: input, profile: model.profile) : [] }
-    private func runFind(_ direction: Int) async {
+    func runFind(_ direction: Int) async {
         let found = await tab.findInPage(findText, direction: direction)
         findIndex = found.0; findTotal = found.1
     }
-    private func share() {
-        guard let url = tab.webView.url else { return }
+    func share() {
+        guard !tab.isHome, let url = tab.webView.url else { return }
         BrowserPresentation.share([url], from: tab.existingWebView)
     }
 }
@@ -314,7 +378,7 @@ struct RefreshSheet: View {
                 Stepper("自定义 \(custom) 秒", value: $custom, in: 2...3600)
                 Button("使用自定义间隔") { tab.setAutoRefresh(custom); dismiss() }
                 Text("只有你打开定时刷新后才会执行。App 进入后台时，iOS 不保证计时继续。").font(.footnote).foregroundStyle(.secondary)
-            }.navigationTitle("定时刷新")
+            }.pageTitle("定时刷新")
         }
     }
 }
@@ -399,10 +463,27 @@ struct TabsView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var model: AppModel
     @ObservedObject var session: BrowserSession
-    @State private var naming = false
-    @State private var groupName = ""
-    @State private var deletingGroup: TabGroup?
+    @Environment(\.slant) private var slant
+    @Environment(\.accessibilityReduceMotion) var reduced
+    @State var naming = false
+    @State var groupName = ""
+    @State var deletingGroup: TabGroup?
+    @State var query = ""
+    @State var searching = false
+    @State var addingProfile = false
+    @State var profileName = ""
+    var embedded: Bool
+    var openWindow: (() -> Void)?
+    var onClose: (() -> Void)?
+    init(session: BrowserSession, embedded: Bool = false, openWindow: (() -> Void)? = nil, onClose: (() -> Void)? = nil) {
+        self.session = session; self.embedded = embedded; self.openWindow = openWindow; self.onClose = onClose
+    }
+    func close() { if let onClose { onClose() } else if !embedded { dismiss() } }
     var body: some View {
+        if slant { slantBody.modifier(prompts) } else { classicBody }
+    }
+    private var prompts: TabGroupPrompts { TabGroupPrompts(session: session, naming: $naming, groupName: $groupName, deletingGroup: $deletingGroup) }
+    private var classicBody: some View {
         NavigationStack {
             List {
                 if !model.profile.closedTabs.isEmpty {
@@ -422,7 +503,7 @@ struct TabsView: View {
                     }
                 }
                 Section("标签页") { ForEach(session.tabs.filter { $0.groupID == nil && !$0.isPrivate }) { row($0) } }
-            }.navigationTitle("标签页")
+            }.pageTitle("标签页")
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) { Button("新建", systemImage: "plus") { session.addTab(); dismiss() } }
                     ToolbarItem(placement: .topBarTrailing) { Button("完成") { dismiss() } }
@@ -435,14 +516,7 @@ struct TabsView: View {
                         }
                     }
                 }
-                .alert("新建标签组", isPresented: $naming) {
-                    TextField("名称", text: $groupName)
-                    Button("创建") { session.addGroup(named: groupName); groupName = "" }
-                    Button("取消", role: .cancel) {}
-                }
-                .confirmationDialog("删除标签组「\(deletingGroup?.name ?? "")」？标签页会移到未分组。", isPresented: Binding(get: { deletingGroup != nil }, set: { if !$0 { deletingGroup = nil } }), titleVisibility: .visible) {
-                    Button("删除标签组", role: .destructive) { if let deletingGroup { session.deleteGroup(deletingGroup.id) }; deletingGroup = nil }
-                }
+                .modifier(prompts)
         }
     }
     private func row(_ tab: BrowserTab) -> some View {
@@ -470,11 +544,40 @@ struct TabsView: View {
         }
         .swipeActions { Button("关闭", role: .destructive) { session.close(tab) } }
     }
-    private func renameGroup(_ group: TabGroup) {
+    func renameGroup(_ group: TabGroup) {
         BrowserPresentation.input(title: "重命名标签组", message: "", initial: group.name) { value in
             guard let value else { return }
             let name = value.trimmingCharacters(in: .whitespacesAndNewlines)
             if !name.isEmpty { session.renameGroup(group.id, to: name) }
+        }
+    }
+}
+
+struct TabGroupPrompts: ViewModifier {
+    let session: BrowserSession
+    @Binding var naming: Bool
+    @Binding var groupName: String
+    @Binding var deletingGroup: TabGroup?
+    func body(content: Content) -> some View {
+        content
+            .alert("新建标签组", isPresented: $naming) {
+                TextField("名称", text: $groupName)
+                Button("创建") { session.addGroup(named: groupName); groupName = "" }
+                Button("取消", role: .cancel) {}
+            }
+            .confirmationDialog("删除标签组「\(deletingGroup?.name ?? "")」？标签页会移到未分组。", isPresented: Binding(get: { deletingGroup != nil }, set: { if !$0 { deletingGroup = nil } }), titleVisibility: .visible) {
+                Button("删除标签组", role: .destructive) { if let deletingGroup { session.deleteGroup(deletingGroup.id) }; deletingGroup = nil }
+            }
+    }
+}
+
+struct DownloadsView: View {
+    @Environment(\.dismiss) private var dismiss
+    let center: DownloadCenter
+    var body: some View {
+        NavigationStack {
+            Form { Section("本身份的下载") { DownloadList(center: center) } }.pageTitle("下载")
+                .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("完成") { dismiss() } } }
         }
     }
 }
@@ -497,7 +600,7 @@ struct ProfilesView: View {
                     }
                 } footer: { Text("Cookie、网站存储、标签页、书签、浏览记录、扩展设置和脚本数据按身份分开。切换身份会重新载入标签页；网页内未提交的表单不会保存。") }
                 Button("新建身份空间", systemImage: "plus") { adding = true }.accessibilityIdentifier("profiles.add")
-            }.navigationTitle("身份空间")
+            }.pageTitle("身份空间")
                 .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("完成") { dismiss() } } }
                 .alert("新建身份空间", isPresented: $adding) { TextField("例如：工作、小号", text: $newName); Button("取消", role: .cancel) {}; Button("创建") { model.addProfile(newName); newName = ""; dismiss() } }
                 .confirmationDialog("删除「\(deleting?.name ?? "")」及其本地数据？", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
@@ -518,6 +621,7 @@ struct LibraryView: View {
     @State private var folder: UUID?
     @State private var editingBookmark: PageRecord?
     @State private var deletingFolder: BookmarkFolder?
+    init(session: BrowserSession, selection: Int = 0) { self.session = session; _selection = State(initialValue: selection) }
     var body: some View {
         NavigationStack {
             List {
@@ -570,7 +674,7 @@ struct LibraryView: View {
                     }
                     Button("清除全部历史", role: .destructive) { model.updateProfile(session.profileID) { $0.history.removeAll() } }
                 }
-            }.navigationTitle(selection == 0 ? (currentFolder?.name ?? "书签") : "历史")
+            }.pageTitle(selection == 0 ? (currentFolder?.name ?? "书签") : "历史")
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) { if selection == 0 { Button("文件夹", systemImage: "folder.badge.plus") { addingFolder = true } } }
                     ToolbarItem(placement: .topBarTrailing) { Button("完成") { dismiss() } }
@@ -664,7 +768,7 @@ struct BookmarkEditorSheet: View {
                     ForEach(folders) { folder in Text(folder.name).tag(Optional(folder.id)) }
                 }
                 if let error { Text(error).font(.footnote).foregroundStyle(.red) }
-            }.navigationTitle("编辑书签")
+            }.pageTitle("编辑书签")
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) { Button("保存") { commit() }.bold() }
@@ -693,7 +797,7 @@ struct CommandsView: View {
                 let commands = session.commands.filter { $0.tabID == session.activeTab?.id }
                 if commands.isEmpty { ContentUnavailableView("当前页面没有脚本菜单", systemImage: "terminal", description: Text("支持 GM_registerMenuCommand 的脚本运行后会出现在这里。")) }
                 ForEach(commands) { command in Button(command.title) { dismiss(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { session.runCommand(command) } } }
-            }.navigationTitle("脚本菜单").toolbar { ToolbarItem(placement: .topBarTrailing) { Button("完成") { dismiss() } } }
+            }.pageTitle("脚本菜单").toolbar { ToolbarItem(placement: .topBarTrailing) { Button("完成") { dismiss() } } }
         }
     }
 }
@@ -709,6 +813,11 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    Picker("界面风格", selection: Binding(get: { model.interface }, set: { model.setInterface($0) })) {
+                        ForEach(InterfaceStyle.allCases) { Text($0.title).tag($0) }
+                    }.pickerStyle(.segmented).accessibilityIdentifier("settings.interface")
+                } header: { Text("界面风格") } footer: { Text("两套界面共用同一份标签、书签、扩展和设置，随时可以换回来。对所有身份生效。") }
                 Section("当前身份：" + model.profile.name) {
                     Picker("搜索引擎", selection: Binding(get: { model.profile.searchEngine }, set: { engine in model.updateProfile(session.profileID) { $0.searchEngine = engine } })) {
                         let current = model.profile.searchEngine
@@ -780,7 +889,7 @@ struct SettingsView: View {
                     Text("未签名 IPA 没有默认浏览器 entitlement。重签时如果描述文件不含该权限，Rikugan 不会出现在系统默认浏览器列表里，这里也不会假装可以。分享扩展需要同一个 App Group：\(AppGroupID.suite)。").font(.footnote).foregroundStyle(.secondary)
                     Link("源代码与问题反馈", destination: URL(string: "https://github.com/dandibbert/Rikugan")!)
                 }
-            }.navigationTitle("设置与下载").toolbar { ToolbarItem(placement: .topBarTrailing) { Button("完成") { dismiss() } } }
+            }.pageTitle("设置与下载").toolbar { ToolbarItem(placement: .topBarTrailing) { Button("完成") { dismiss() } } }
                 .confirmationDialog("会退出当前身份中的网站登录，不影响其他身份、书签或脚本。", isPresented: $clearing, titleVisibility: .visible) { Button("清除", role: .destructive) { Task { await session.clearWebsiteData() } } }
                 .fileImporter(isPresented: $importing, allowedContentTypes: [.json], allowsMultipleSelection: false) { result in
                     if case .success(let urls) = result, let url = urls.first {

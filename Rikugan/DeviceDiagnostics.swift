@@ -138,7 +138,7 @@ struct DeviceDiagnosticsView: View {
                     Button("重新检查") { self.report = DeviceDiagnostics.report(model: model, session: session) }
                 }
             } else { ProgressView("正在检查") }
-        }.navigationTitle("真机验收诊断")
+        }.pageTitle("真机验收诊断")
             .task { report = DeviceDiagnostics.report(model: model, session: session) }
     }
     private func symbol(_ level: DiagnosticCheck.Level) -> String {

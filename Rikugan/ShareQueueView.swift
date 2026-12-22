@@ -20,7 +20,7 @@ struct ShareQueueView: View {
                 Button("继续按顺序处理") { model.resumeShareQueue() }
                 Text("脚本仅进入源码/权限确认，不会自动安装。取消确认会移除该项，再处理下一项。").font(.footnote)
             }
-        }.navigationTitle("待处理分享").onAppear(perform: reload)
+        }.pageTitle("待处理分享").onAppear(perform: reload)
             .onChange(of: model.pendingShareCount) { _, _ in reload() }
     }
     private func reload() {

@@ -75,6 +75,8 @@ struct AppState: Codable {
     var schema = 2
     var profiles: [BrowserProfile]
     var activeProfileID: UUID
+    /// Optional so state files written before the second interface still decode.
+    var interfaceStyle: String?
     static func fresh() -> AppState {
         let profile = BrowserProfile(name: "个人", symbol: "person.crop.circle")
         return AppState(profiles: [profile], activeProfileID: profile.id)

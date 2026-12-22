@@ -4,6 +4,7 @@ import WebKit
 struct ExtensionActionStrip: View {
     @ObservedObject var session: BrowserSession
     @ObservedObject var tab: BrowserTab
+    @Environment(\.slant) private var slant
     private var records: [ExtensionRecord] {
         session.profile.extensions.filter { $0.enabled && session.contexts[$0.id]?.action(for: tab) != nil }
     }
@@ -23,13 +24,14 @@ struct ExtensionActionStrip: View {
                                         Text(String(action.badgeText.prefix(5))).font(.caption2.bold())
                                             .padding(.horizontal, 5).padding(.vertical, 2).background(.quaternary, in: Capsule())
                                     }
-                                }.padding(.horizontal, 9).frame(height: 32).background(.quaternary, in: Capsule())
+                                }.padding(.horizontal, slant ? 16 : 9).frame(height: slant ? 40 : 32)
+                                    .background { if slant { SlantBox(fill: Slant.gray) } else { Capsule().fill(.quaternary) } }
                             }.buttonStyle(.plain).disabled(!action.isEnabled)
                                 .accessibilityIdentifier("extension.toolbar." + record.name)
                         }
                     }
                 }
-            }.frame(height: 34)
+            }.frame(height: slant ? 44 : 34)
         }
     }
 }

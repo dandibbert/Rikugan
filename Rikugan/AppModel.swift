@@ -16,6 +16,8 @@ struct ScriptDraft: Identifiable {
     @Published var preparedExtension: PreparedExtension?
     @Published var working = false
     @Published var pendingShareCount = 0
+    /// Set while identities are switched from the tab page, which then stays open.
+    var keepsTabsOpen = false
     private var presentedShareID: UUID?
     private var shareQueuePaused = false
     var shareInbox: ShareInbox { ShareInbox(container: root) }
@@ -23,6 +25,13 @@ struct ScriptDraft: Identifiable {
     let root: URL
     let isTesting = ProcessInfo.processInfo.arguments.contains("--uitesting")
     var profile: BrowserProfile { state.profiles.first { $0.id == state.activeProfileID } ?? state.profiles[0] }
+
+    var interface: InterfaceStyle { InterfaceStyle.resolve(state.interfaceStyle) }
+    func setInterface(_ style: InterfaceStyle) {
+        guard style != interface else { return }
+        var next = state; next.interfaceStyle = style.rawValue
+        do { try save(next) } catch { message = "保存失败：\(error.localizedDescription)" }
+    }
 
     init(storageRoot: URL? = nil) {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -43,6 +52,7 @@ struct ScriptDraft: Identifiable {
             warning = "无法读取资料，已保留恢复副本：\(error.localizedDescription)"
             initial = .fresh()
         }
+        if isTesting && ProcessInfo.processInfo.arguments.contains("--classic-ui") { initial.interfaceStyle = InterfaceStyle.classic.rawValue }
         state = initial
         message = warning
         downloadCenter.activate(self)
@@ -373,7 +383,7 @@ struct ScriptDraft: Identifiable {
     @StateObject private var model = AppModel()
     var body: some Scene {
         WindowGroup {
-            RootView().environmentObject(model)
+            RootView().environmentObject(model).environment(\.slant, model.interface == .slant)
                 .task { model.start() }
                 .onOpenURL { model.handleIncomingURL($0) }
                 .onAppear { model.consumeShareFile() }
@@ -387,7 +397,7 @@ struct ScriptDraft: Identifiable {
         }
         WindowGroup(for: UUID.self) { $tabID in
             if let tabID, let session = model.session, let tab = session.tabs.first(where: { $0.id == tabID }) {
-                BrowserPage(tab: tab, session: session, openPanel: { _ in }).environmentObject(model)
+                BrowserPage(tab: tab, session: session, openPanel: { _ in }).environmentObject(model).environment(\.slant, model.interface == .slant)
             } else {
                 ContentUnavailableView("标签已关闭", systemImage: "macwindow")
             }

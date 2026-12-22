@@ -89,6 +89,8 @@ struct BrowserSettings: Codable, Equatable {
     var translateTarget = "zh-Hans"
     var reader = ReaderSettings()
     var translationBackend = "apple"
+    /// Optional: absent in older state files and backups.
+    var recentTools: [String]?
 }
 
 struct SiteSettings: Codable, Equatable, Identifiable {
@@ -102,6 +104,7 @@ struct SiteSettings: Codable, Equatable, Identifiable {
     var javascriptEnabled: Bool?
     var popups: String?
     var webFontFamily: String?
+    var extensionsEnabled: Bool?
 }
 
 struct WebPermission: Codable, Equatable, Identifiable {
