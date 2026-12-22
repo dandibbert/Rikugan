@@ -11,6 +11,7 @@ struct RootView: View {
             else { ProgressView("正在打开 Rikugan") }
         }
         .tint(slant ? Slant.ink : .indigo)
+        .preferredColorScheme(model.isTesting && ProcessInfo.processInfo.arguments.contains("--dark") ? .dark : nil)
         .sheet(item: $model.scriptDraft, onDismiss: model.scriptEditorDidDismiss) { ScriptEditor(draft: $0) }
         .sheet(item: $model.preparedExtension) { ExtensionInstaller(prepared: $0) }
         .onChange(of: model.message) { _, value in

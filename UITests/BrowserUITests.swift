@@ -130,9 +130,12 @@ final class BrowserUITests: XCTestCase {
         app.alerts.buttons["创建"].tap()
         XCTAssertTrue(app.buttons["tabs.profile.个人"].waitForExistence(timeout: 20)); sleep(2)
         shot(app, "20-Slant-Identities")
-        app.buttons["tabs.profile.个人"].tap(); sleep(2)
+        app.buttons["tabs.profile.个人"].tap(); sleep(1)
+        // A slow extension must not keep the browser covered.
+        XCTAssertTrue(app.staticTexts["session.loading"].waitForNonExistence(timeout: 12), "Loading cover stayed up")
         app.buttons["tabs.done"].tap()
-        XCTAssertTrue(app.webViews.staticTexts["扩展运行成功"].waitForExistence(timeout: 40))
+        XCTAssertTrue(app.buttons["tabs.new"].waitForNonExistence(timeout: 5)); sleep(1)
+        XCTAssertTrue(app.webViews.staticTexts["扩展运行成功"].waitForExistence(timeout: 60))
         app.buttons["browser.back"].tap()
         XCTAssertTrue(app.buttons["home.addons"].waitForExistence(timeout: 10))
     }
@@ -149,16 +152,19 @@ final class BrowserUITests: XCTestCase {
         XCTAssertTrue(app.buttons["更多"].waitForExistence(timeout: 10)); sleep(1)
         XCTAssertFalse(app.buttons["browser.six"].exists)
         shot(app, "22-Classic-After-Switch")
-        app.buttons["更多"].tap(); app.buttons["设置与下载"].tap()
+        // XCUITest cannot compute a hit point for a Menu that also has a context menu, so touch its centre.
+        app.buttons["更多"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let settings = app.buttons["设置与下载"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        for _ in 0..<4 where !settings.isHittable { app.swipeUp() }
+        shot(app, "23-Classic-Menu"); settings.tap()
         XCTAssertTrue(app.segmentedControls.buttons["斜切"].waitForExistence(timeout: 10))
         app.segmentedControls.buttons["斜切"].tap(); app.navigationBars.buttons["完成"].tap()
         XCTAssertTrue(app.buttons["browser.six"].waitForExistence(timeout: 10))
     }
     @MainActor func testSlantedInterfaceAtNight() throws {
         continueAfterFailure = false
-        XCUIDevice.shared.appearance = .dark
-        defer { XCUIDevice.shared.appearance = .light }
-        let app = XCUIApplication(); app.launchArguments = ["--uitesting"]; app.launch()
+        let app = XCUIApplication(); app.launchArguments = ["--uitesting", "--dark"]; app.launch()
         XCTAssertTrue(app.buttons["home.addons"].waitForExistence(timeout: 30)); sleep(1)
         shot(app, "31-Night-Home")
         navigate(app); sleep(3); openTray(app); sleep(1)

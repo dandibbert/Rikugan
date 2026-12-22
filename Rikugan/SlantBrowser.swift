@@ -670,7 +670,7 @@ struct SlantLoading: View {
             Slant.paper.ignoresSafeArea()
             VStack(spacing: 18) {
                 CutTitle(text: "六眼", size: 50)
-                HStack(spacing: 8) { ProgressView(); Text("正在载入身份与扩展…").font(.subheadline).foregroundStyle(Slant.soft) }
+                HStack(spacing: 8) { ProgressView(); Text("正在载入身份与扩展…").accessibilityIdentifier("session.loading").font(.subheadline).foregroundStyle(Slant.soft) }
             }
         }
     }

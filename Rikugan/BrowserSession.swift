@@ -52,10 +52,16 @@ import Combine
             .sink { [weak self] _ in Task { @MainActor in self?.reclaimInactiveTabs() } }
     }
     func start() async {
-        for record in profile.extensions where record.enabled {
-            guard isActive else { return }
-            await loadExtension(record)
+        // Extensions load side by side. WebKit sometimes needs half a minute to restart a
+        // background page, so a slow one keeps loading behind the browser instead of blocking it.
+        let loads = profile.extensions.filter(\.enabled).map { record in
+            Task { @MainActor [weak self] in
+                guard let self, self.isActive else { return }
+                await self.loadExtension(record)
+                if self.ready { self.objectWillChange.send() }
+            }
         }
+        await StartGate().wait(for: loads, atMost: 4)
         guard isActive else { return }
         extensionController.didOpenWindow(self)
         extensionController.didFocusWindow(self)
@@ -541,4 +547,24 @@ extension BrowserTab: WKNavigationDelegate, WKUIDelegate {
         alert.addAction(UIAlertAction(title: "确定", style: .default) { _ in completion(alert.textFields?.first?.text) })
         presenter.present(alert, animated: true)
     }
+}
+
+/// Waits for a set of tasks, or for a time limit. Tasks that miss the limit keep running.
+@MainActor final class StartGate {
+    private var continuation: CheckedContinuation<Void, Never>?
+    func wait(for tasks: [Task<Void, Never>], atMost seconds: Double) async {
+        guard !tasks.isEmpty else { return }
+        await withCheckedContinuation { continuation in
+            self.continuation = continuation
+            let limit = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                self.open()
+            }
+            Task { @MainActor in
+                for task in tasks { await task.value }
+                limit.cancel(); self.open()
+            }
+        }
+    }
+    private func open() { continuation?.resume(); continuation = nil }
 }

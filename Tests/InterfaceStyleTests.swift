@@ -54,3 +54,22 @@ final class InterfaceStyleTests: XCTestCase {
         }
     }
 }
+
+final class StartGateTests: XCTestCase {
+    @MainActor func testSlowWorkDoesNotHoldTheGateAndStillFinishes() async {
+        var finished = false
+        let slow = Task { @MainActor in try? await Task.sleep(nanoseconds: 1_500_000_000); finished = true }
+        let started = Date()
+        await StartGate().wait(for: [slow], atMost: 0.2)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 1.2)
+        XCTAssertFalse(finished)
+        await slow.value
+        XCTAssertTrue(finished)
+    }
+    @MainActor func testGateOpensAsSoonAsWorkIsDone() async {
+        let started = Date()
+        await StartGate().wait(for: [Task { @MainActor in }], atMost: 5)
+        await StartGate().wait(for: [], atMost: 5)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 2)
+    }
+}
