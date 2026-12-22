@@ -10,3 +10,4 @@ Rikugan/Resources/Assets.xcassets/AppIcon.appiconset/*.png
 Rikugan/Resources/DemoExtension.zip
 .cache/
 
+__pycache__/
