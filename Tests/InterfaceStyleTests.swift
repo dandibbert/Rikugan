@@ -28,7 +28,7 @@ final class InterfaceStyleTests: XCTestCase {
         XCTAssertEqual(reopened.interface, .classic)
         XCTAssertEqual(reopened.profile.name, "Changed")
     }
-    func testExtensionsPerSiteRules() {
+    @MainActor func testExtensionsPerSiteRules() {
         let sites = [SiteSettings(host: "Example.com", extensionsEnabled: false), SiteSettings(host: "open.test", extensionsEnabled: true)]
         XCTAssertFalse(BrowserSession.extensionsAllowed(on: "example.com", sites: sites))
         XCTAssertFalse(BrowserSession.extensionsAllowed(on: "news.example.com", sites: sites))
@@ -36,7 +36,7 @@ final class InterfaceStyleTests: XCTestCase {
         XCTAssertTrue(BrowserSession.extensionsAllowed(on: "open.test", sites: sites))
         XCTAssertTrue(BrowserSession.extensionsAllowed(on: nil, sites: sites))
     }
-    func testRecentToolsAndEveryActionIsReachable() {
+    @MainActor func testRecentToolsAndEveryActionIsReachable() {
         XCTAssertEqual(SlantText.recent(nil, adding: "find"), ["find"])
         XCTAssertEqual(SlantText.recent(["a", "b", "c"], adding: "b"), ["b", "a", "c"])
         XCTAssertEqual(SlantText.recent(["1", "2", "3", "4", "5", "6"], adding: "7").count, 6)
