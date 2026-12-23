@@ -206,6 +206,19 @@ jobs:
           xcodebuild test-without-building -xctestrun "$XCTESTRUN" -destination "platform=iOS Simulator,id=$SIM" \
             -only-testing:$T/testSlantInterface -only-testing:$T/testSlantInterfaceDark \
             -only-testing:$T/testSwitchInterface -only-testing:$T/testBasicBrowsingUI 2>&1 | tee interface.log | grep -E "error:|Test Case|\*\*"
+      - name: Slanted interface on iPad
+        if: ${{ !cancelled() }}
+        env:
+          TEST_RUNNER_RIKUGAN_SHOT_DIR: ${{ github.workspace }}/design-shots/ipad
+        run: |
+          set -o pipefail
+          xcrun simctl shutdown all
+          SIM=$(xcrun simctl list devices available -j | python3 -c 'import sys,json; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k in sorted(d, reverse=True) if "iOS" in k for x in d[k] if x["name"].startswith("iPad")))')
+          xcrun simctl boot "$SIM"
+          xcrun simctl bootstatus "$SIM" -b
+          XCTESTRUN=$(ls build/Build/Products/*.xctestrun | head -1)
+          xcodebuild test-without-building -xctestrun "$XCTESTRUN" -destination "platform=iOS Simulator,id=$SIM" \
+            -only-testing:RikuganUITests/BrowserUITests/testSlantInterface 2>&1 | tee ipad.log | grep -E "error:|Test Case|\*\*"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
