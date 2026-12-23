@@ -22,7 +22,8 @@ struct SlantTabs: View {
             header
             if searching {
                 TextField("搜索标签", text: $query).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    .modifier(FieldFrame(slant: true)).padding(.horizontal, 18).padding(.bottom, 10).accessibilityIdentifier("tabs.search")
+                    .modifier(FieldFrame(slant: true)).accessibilityIdentifier("tabs.search")
+                    .padding(.horizontal, 18).padding(.bottom, 10).frame(maxWidth: 760)
             }
             identities
             list
@@ -69,7 +70,7 @@ struct SlantTabs: View {
                 Image(icon: searching ? "xmark" : "magnifyingglass").font(.system(size: 18, weight: .bold)).frame(width: 42, height: 46)
             }.accessibilityLabel(searching ? "收起搜索" : "搜索标签")
             organize
-        }.padding(.leading, 20).padding(.trailing, 8).padding(.top, 8).padding(.bottom, 10)
+        }.padding(.leading, 20).padding(.trailing, 8).padding(.top, 8).padding(.bottom, 10).frame(maxWidth: 760).frame(maxWidth: .infinity)
     }
 
     private var organize: some View {
@@ -105,7 +106,7 @@ struct SlantTabs: View {
                 }
             }.padding(.leading, -14).padding(.trailing, 16)
                 .animation(Slant.motion(0.18, reduced: reduced), value: profile.id)
-        }
+        }.frame(maxWidth: 760)
     }
 
     // MARK: Sections
@@ -185,7 +186,7 @@ struct SlantTabs: View {
             bottomButton("新标签", "plus", Slant.red) { manager.newTab(isPrivate: false); close() }.accessibilityIdentifier("tabs.new")
             bottomButton("无痕标签", "hand.raised", Slant.block) { manager.newTab(isPrivate: true); close() }.accessibilityIdentifier("tabs.private")
             Button("完成", action: close).font(.system(size: 16, weight: .bold)).frame(minWidth: 70, minHeight: 46).accessibilityIdentifier("tabs.done")
-        }.padding(.horizontal, 16).padding(.top, 9).padding(.bottom, 7).frame(maxWidth: .infinity).background(Slant.paper)
+        }.padding(.horizontal, 16).padding(.top, 9).padding(.bottom, 7).frame(maxWidth: 760).frame(maxWidth: .infinity).background(Slant.paper)
             .overlay(alignment: .top) { Rectangle().fill(Slant.edge).frame(height: 4) }
     }
     private func bottomButton(_ title: String, _ symbol: String, _ fill: Color, action: @escaping () -> Void) -> some View {

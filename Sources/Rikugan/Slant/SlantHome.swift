@@ -7,6 +7,7 @@ struct SlantHome: View {
     @EnvironmentObject private var profile: ProfileContext
     @EnvironmentObject private var manager: TabManager
     @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.horizontalSizeClass) private var sizeClass
     /// The opening animation belongs to a cold start only.
     @MainActor private static var opened = false
     @State private var arrived = SlantHome.opened
@@ -88,6 +89,10 @@ struct SlantHome: View {
         }
     }
 
+    /// With the address bar above the page the slabs start lower, so they are cut shorter to stay
+    /// clear of the first heading's link.
+    private var barOnTop: Bool { sizeClass == .regular || services.prefs.toolbarPosition == .top }
+
     private var backdrop: some View {
         ZStack(alignment: .topTrailing) {
             Slant.paper
@@ -101,7 +106,7 @@ struct SlantHome: View {
                 ZStack {
                     SlantPolygon(points: [CGPoint(x: 1, y: 0), CGPoint(x: 1, y: 0.73), CGPoint(x: 0, y: 1), CGPoint(x: 0.21, y: 0)]).fill(Slant.red)
                     SlantPolygon(points: [CGPoint(x: 1, y: 0), CGPoint(x: 1, y: 0.59), CGPoint(x: 0.28, y: 0.78), CGPoint(x: 0.45, y: 0)]).fill(Slant.block)
-                }.frame(width: 178, height: 128)
+                }.frame(width: 178, height: barOnTop ? 82 : 128)
             }
         }.ignoresSafeArea().accessibilityHidden(true)
     }

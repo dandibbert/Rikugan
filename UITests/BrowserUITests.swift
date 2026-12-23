@@ -146,7 +146,15 @@ final class BrowserUITests: XCTestCase {
         tap(app, "addressBar")
         let field = app.textFields["omniboxField"]
         XCTAssertTrue(field.waitForExistence(timeout: 10))
-        field.typeText("example.com\n")
+        // A freshly booted simulator can drop the first keystrokes while its keyboard starts.
+        for _ in 0..<3 where field.value as? String != "example.com" {
+            field.tap()
+            if let typed = field.value as? String, "example.com".hasPrefix(typed) { field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: typed.count)) }
+            field.typeText("example.com")
+            sleep(1)
+        }
+        XCTAssertEqual(field.value as? String, "example.com")
+        field.typeText("\n")
         sleep(6); shoot(app, prefix + "2-page")
 
         tap(app, "slant.six")
