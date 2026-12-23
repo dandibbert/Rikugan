@@ -230,7 +230,7 @@ struct SlantActionMenu: View {
     }
     var darkSummary: String {
         if !tab.isHome, let own = site.darkMode, own != .auto { return own == .on ? "本站开" : "本站关" }
-        switch prefs.pageDarkMode { case .on: return "全部网站开"; case .off: return "全部网站关"; case .auto: return "跟随系统" }
+        switch prefs.pageDarkMode { case .on: return "全局开"; case .off: return "全局关"; case .auto: return "跟随系统" }
     }
     var blocking: Bool {
         guard prefs.adBlockEnabled else { return false }

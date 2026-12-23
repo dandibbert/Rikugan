@@ -14,6 +14,7 @@ struct RikuganApp: App {
                 DesignPreviewRoot(screen: screen).environmentObject(services)
             } else {
                 BrowserWindowScene()
+                    .preferredColorScheme(DesignPreview.dark ? .dark : nil)
                     .environmentObject(services)
                     .onOpenURL { url in services.handleIncoming(url) }
             }

@@ -136,11 +136,11 @@ final class BrowserUITests: XCTestCase {
     private func walkSlant(dark: Bool) {
         let app = XCUIApplication()
         let prefix = dark ? "slant-dark-" : "slant-"
-        app.launchArguments = ["-RikuganInterface", "slant"]
-        XCUIDevice.shared.appearance = dark ? .dark : .light
-        defer { XCUIDevice.shared.appearance = .light }
+        app.launchArguments = ["-RikuganInterface", "slant"] + (dark ? ["-RikuganDesignDark"] : [])
         app.launch()
         XCTAssertTrue(any(app, "slant.six").waitForExistence(timeout: 30))
+        // An earlier test may have left a page open.
+        if !any(app, "home.设置").waitForExistence(timeout: 3) { tap(app, "slant.six"); tap(app, "tray.新标签") }
         sleep(2); shoot(app, prefix + "1-home")
 
         tap(app, "addressBar")
@@ -166,6 +166,8 @@ final class BrowserUITests: XCTestCase {
         XCTAssertTrue(any(app, "findField").waitForExistence(timeout: 10))
         sleep(1); shoot(app, prefix + "5-find")
         app.buttons["完成"].firstMatch.tap()
+        XCTAssertTrue(any(app, "addressBar").waitForExistence(timeout: 10))
+        sleep(1); shoot(app, prefix + "5-find-closed")
 
         tap(app, "tabsButton")
         XCTAssertTrue(any(app, "tabs.new").waitForExistence(timeout: 10))

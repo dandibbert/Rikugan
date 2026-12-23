@@ -50,7 +50,7 @@ private struct SlantBarContent: View {
                 }
                 if regular || !tab.isHome { back }
                 if regular {
-                    held(.forward) { Menu { HistoryMenuItems(tab: tab, forward: true) } label: { glyph("chevron.forward") } primaryAction: { tab.goForward() } }
+                    held(.forward) { Button { tab.goForward() } label: { glyph("chevron.forward") }.contextMenu { HistoryMenuItems(tab: tab, forward: true) } }
                         .disabled(!tab.canGoForward).accessibilityLabel("前进").accessibilityIdentifier("forward")
                 }
                 address
@@ -106,7 +106,7 @@ private struct SlantBarContent: View {
 
     @ViewBuilder private var back: some View {
         if tab.canGoBack {
-            held(.back) { Menu { HistoryMenuItems(tab: tab, forward: false) } label: { glyph("chevron.backward") } primaryAction: { tab.goBack() } }
+            held(.back) { Button { tab.goBack() } label: { glyph("chevron.backward") }.contextMenu { HistoryMenuItems(tab: tab, forward: false) } }
                 .accessibilityLabel("后退").accessibilityIdentifier("back")
         } else {
             Button { tab.goHome() } label: { glyph("house") }.disabled(tab.isHome).accessibilityLabel("回到首页").accessibilityIdentifier("back")
@@ -146,7 +146,7 @@ private struct SlantBarContent: View {
     }
     private var tabs: some View {
         held(.tabSwitcher) {
-            Menu { TabsMenuItems() } label: { tabCount } primaryAction: { trayOpen = false; QuickActions.perform(.tabSwitcher, context) }
+            Button { trayOpen = false; QuickActions.perform(.tabSwitcher, context) } label: { tabCount }.contextMenu { TabsMenuItems() }
         }
         .accessibilityLabel("标签页，共 \(manager.visibleTabs.count) 个").accessibilityIdentifier("tabsButton")
     }
