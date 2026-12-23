@@ -5,7 +5,7 @@ import SwiftUI
 /// `rikugan://extensions` and `chrome://extensions` map onto these (spec §18).
 enum BrowserSheet: Identifiable, Equatable {
     case settings, extensions, userscripts, bookmarks, history, downloads, adblock, tabs, media, images, reader, console,
-         siteSettings, qrScanner, qrCode(String), pageTools, translate, profiles, selfTest
+         siteSettings, qrScanner, qrCode(String), pageTools, translate, profiles, scriptSync, selfTest
     var id: String {
         switch self {
         case .qrCode(let s): return "qr:" + s

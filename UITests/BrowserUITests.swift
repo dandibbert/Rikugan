@@ -107,8 +107,108 @@ final class BrowserUITests: XCTestCase {
 
     func testBasicBrowsingUI() throws {
         let app = XCUIApplication()
+        app.launchArguments = ["-RikuganInterface", "classic"]
         app.launch()
         XCTAssertTrue(app.buttons["pageMenu"].waitForExistence(timeout: 20))
         XCTAssertTrue(app.buttons["tabsButton"].exists || app.buttons["newTabButton"].exists)
+    }
+
+    // MARK: Slanted interface
+
+    private func shoot(_ app: XCUIApplication, _ name: String) {
+        let directory = URL(fileURLWithPath: ProcessInfo.processInfo.environment["RIKUGAN_SHOT_DIR"] ?? NSTemporaryDirectory())
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let shot = app.screenshot()
+        try? shot.pngRepresentation.write(to: directory.appendingPathComponent(name + ".png"))
+        let attachment = XCTAttachment(screenshot: shot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+    private func any(_ app: XCUIApplication, _ id: String) -> XCUIElement { app.descendants(matching: .any).matching(identifier: id).firstMatch }
+    private func tap(_ app: XCUIApplication, _ id: String, _ timeout: TimeInterval = 15, line: UInt = #line) {
+        let element = any(app, id)
+        guard element.waitForExistence(timeout: timeout) else { return XCTFail("no element \(id)", line: line) }
+        element.tap()
+    }
+
+    /// Walks through every screen of the slanted interface in one appearance.
+    private func walkSlant(dark: Bool) {
+        let app = XCUIApplication()
+        let prefix = dark ? "slant-dark-" : "slant-"
+        app.launchArguments = ["-RikuganInterface", "slant"]
+        XCUIDevice.shared.appearance = dark ? .dark : .light
+        defer { XCUIDevice.shared.appearance = .light }
+        app.launch()
+        XCTAssertTrue(any(app, "slant.six").waitForExistence(timeout: 30))
+        sleep(2); shoot(app, prefix + "1-home")
+
+        tap(app, "addressBar")
+        let field = app.textFields["omniboxField"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.typeText("example.com\n")
+        sleep(6); shoot(app, prefix + "2-page")
+
+        tap(app, "slant.six")
+        XCTAssertTrue(any(app, "tray.blocking").waitForExistence(timeout: 10))
+        sleep(1); shoot(app, prefix + "3-switches")
+        // A switch really changes the site setting, and changes it back.
+        let blocking = app.buttons["tray.blocking"], before = blocking.value as? String ?? ""
+        blocking.tap(); sleep(2)
+        XCTAssertNotEqual(blocking.value as? String ?? "", before)
+        blocking.tap(); sleep(2)
+        XCTAssertEqual(blocking.value as? String ?? "", before)
+
+        tap(app, "tray.everything")
+        sleep(2); shoot(app, prefix + "4-everything")
+        for group in ["提取", "标签", "能力", "资料", "我的", "页面"] { tap(app, "category." + group) }
+        tap(app, "action.find")
+        XCTAssertTrue(any(app, "findField").waitForExistence(timeout: 10))
+        sleep(1); shoot(app, prefix + "5-find")
+        app.buttons["完成"].firstMatch.tap()
+
+        tap(app, "tabsButton")
+        XCTAssertTrue(any(app, "tabs.new").waitForExistence(timeout: 10))
+        sleep(1)
+        tap(app, "tabs.new")
+        tap(app, "tabsButton")
+        XCTAssertTrue(any(app, "tabs.done").waitForExistence(timeout: 10))
+        sleep(1); shoot(app, prefix + "6-tabs")
+        let cards = app.buttons.matching(identifier: "tabs.card"), count = cards.count
+        XCTAssertGreaterThanOrEqual(count, 2)
+        tap(app, "tabs.close.current"); sleep(1)
+        XCTAssertLessThan(cards.count, count)
+        tap(app, "tabs.done")
+
+        tap(app, "slant.six"); tap(app, "tray.everything"); tap(app, "category.能力"); tap(app, "action.scripts")
+        XCTAssertTrue(any(app, "addons.扩展").waitForExistence(timeout: 10))
+        sleep(1); shoot(app, prefix + "7-scripts")
+        tap(app, "addons.扩展"); sleep(1); shoot(app, prefix + "8-extensions")
+        tap(app, "addons.拦截"); sleep(1); shoot(app, prefix + "9-blocking")
+        app.terminate()
+    }
+
+    func testSlantInterface() throws { walkSlant(dark: false) }
+    func testSlantInterfaceDark() throws { walkSlant(dark: true) }
+
+    /// 设置 → 界面风格 switches both ways without relaunching.
+    func testSwitchInterface() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-RikuganInterface", "slant"]
+        app.launch()
+        tap(app, "slant.six", 30); tap(app, "tray.everything"); tap(app, "category.我的"); tap(app, "action.settings")
+        XCTAssertTrue(app.buttons["经典"].waitForExistence(timeout: 10))
+        sleep(1); shoot(app, "slant-settings")
+        app.buttons["经典"].tap()
+        XCTAssertTrue(app.buttons["pageMenu"].waitForExistence(timeout: 10))
+        XCTAssertFalse(any(app, "slant.six").exists)
+        sleep(1); shoot(app, "classic-home")
+        app.buttons["pageMenu"].tap()
+        XCTAssertTrue(app.buttons["设置"].waitForExistence(timeout: 10))
+        app.buttons["设置"].tap()
+        XCTAssertTrue(app.buttons["斜切"].waitForExistence(timeout: 10))
+        sleep(1); shoot(app, "classic-settings")
+        app.buttons["斜切"].tap()
+        XCTAssertTrue(any(app, "slant.six").waitForExistence(timeout: 10))
     }
 }

@@ -10,6 +10,13 @@ public enum PermissionDecision: String, Codable, CaseIterable {
 
 public enum ToolbarPosition: String, Codable, CaseIterable { case top, bottom }
 
+/// The app ships two complete interfaces over the same data and page tools.
+public enum InterfaceStyle: String, Codable, CaseIterable, Identifiable {
+    case slant, classic
+    public var id: String { rawValue }
+    public var title: String { self == .slant ? "斜切" : "经典" }
+}
+
 public enum HomepageMode: String, Codable, CaseIterable { case start, blank, custom }
 
 public enum ToolbarAction: String, Codable, CaseIterable, Identifiable {
@@ -67,6 +74,9 @@ public struct Preferences: Codable, Equatable {
         URLShortcut(keyword: "wiki", template: "https://zh.wikipedia.org/w/index.php?search={query}"),
         URLShortcut(keyword: "yt", template: "https://www.youtube.com/results?search_query={query}"),
     ]
+    public var interfaceStyle: InterfaceStyle = .slant
+    /// Last used entries of the slanted interface's "全部功能" page, newest first.
+    public var recentTools: [String] = []
     public var toolbarPosition: ToolbarPosition = .bottom
     public var quickActions: [ToolbarAction] = [.darkMode]
     public var toolbarLayout: ToolbarLayout = .default
@@ -135,6 +145,11 @@ public struct Preferences: Codable, Equatable {
 
     public init() {}
 
+    /// Newest first, no repeats, at most six.
+    public mutating func noteRecentTool(_ id: String) {
+        recentTools = Array(([id] + recentTools.filter { $0 != id }).prefix(6))
+    }
+
     public var allEngines: [SearchEngine] { SearchEngine.builtIn + customEngines }
     public var searchEngine: SearchEngine { allEngines.first { $0.id == searchEngineID } ?? SearchEngine.builtIn[0] }
 
@@ -150,6 +165,8 @@ public struct Preferences: Codable, Equatable {
         customEngines = v("customEngines", customEngines)
         searchSuggestions = v("searchSuggestions", searchSuggestions)
         shortcuts = v("shortcuts", shortcuts)
+        interfaceStyle = v("interfaceStyle", interfaceStyle)
+        recentTools = v("recentTools", recentTools)
         toolbarPosition = v("toolbarPosition", toolbarPosition)
         quickActions = v("quickActions", quickActions)
         // Older settings only had the single quick-action slot: carry it into the layout.

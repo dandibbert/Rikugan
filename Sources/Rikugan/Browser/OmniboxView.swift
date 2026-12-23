@@ -11,6 +11,7 @@ struct OmniboxOverlay: View {
     @State private var suggestions: [String] = []
     @State private var suggestTask: Task<Void, Never>?
     @FocusState private var focused: Bool
+    @Environment(\.slant) private var slant
 
     var body: some View {
         VStack(spacing: 0) {
@@ -34,14 +35,13 @@ struct OmniboxOverlay: View {
                         }
                     }
                 }
-                .padding(.horizontal, 12)
-                .frame(height: 40)
-                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+                .modifier(FieldFrame(slant: slant))
                 Button("取消") { editing = false }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .background(.bar)
+            .background(slant ? AnyShapeStyle(Slant.paper) : AnyShapeStyle(.bar))
+            .overlay(alignment: .bottom) { if slant { Rectangle().fill(Slant.red).frame(height: 4) } }
             List {
                 if case .url(let url) = Omnibox.classify(text, shortcuts: services.prefs.shortcuts), !text.isEmpty {
                     row(symbol: "globe", title: url.absoluteString, subtitle: "打开网址") { submit(text) }
@@ -86,9 +86,10 @@ struct OmniboxOverlay: View {
                 }
             }
             .listStyle(.insetGrouped)
+            .scrollContentBackground(slant ? .hidden : .automatic)
             .scrollDismissesKeyboard(.immediately)
         }
-        .background(Color(.systemGroupedBackground))
+        .background(slant ? Slant.paper : Color(.systemGroupedBackground))
         .onAppear {
             text = manager.activeTab?.isHome == false ? (manager.activeTab?.url?.absoluteString ?? "") : ""
             focused = true

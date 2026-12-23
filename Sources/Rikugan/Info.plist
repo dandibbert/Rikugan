@@ -29,6 +29,10 @@
 		<string>zh_CN</string>
 		<string>en</string>
 	</array>
+	<key>UIAppFonts</key>
+	<array>
+		<string>WDXLLubrifontSC-Regular.ttf</string>
+	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>ITSAppUsesNonExemptEncryption</key>

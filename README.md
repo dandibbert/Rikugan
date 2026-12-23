@@ -53,6 +53,7 @@ swift test && node scripts/test_js.cjs
 | §42 默认浏览器 | 未包含 `com.apple.developer.web-browser` 权利，设置页如实显示不可用 |
 | §43 Web Inspector | `isInspectable` 开关 + 应用内控制台 / 元素 / 资源 / 存储（`Tools/InspectorAndQR.swift`） |
 | §44–§46 首页 / 二维码 / 工具栏 | `Browser/HomeView.swift`（收藏、常用、壁纸），二维码生成与扫描，长按自定义快捷按钮，地址栏顶部 / 底部 |
+| 界面风格（斜切 / 经典） | `Slant/`：斜切界面（主题、地址栏与六项开关、全部功能、首页、标签页、脚本 / 扩展 / 拦截）；经典界面仍在 `Browser/`。两套界面调用同一份功能代码，`Preferences.interfaceStyle` 切换 |
 | §47–§48 网站设置 / 权限 | `Core/Preferences.swift`（`SiteSettings`）、`Web/ScriptBridge.swift`（位置、通知、剪贴板按网站 询问/允许/阻止），摄像头/麦克风在 `NavigationManager.swift` |
 
 ## 导入导出格式（rikugan-archive v2）

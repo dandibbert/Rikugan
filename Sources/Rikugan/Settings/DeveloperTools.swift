@@ -206,7 +206,7 @@ struct ManualTestChecklistView: View {
                 Button("全部重置为未测试", role: .destructive) { confirmReset = true }
             }
         }
-        .navigationTitle("人工测试清单")
+        .pageTitle("人工测试清单")
         .confirmationDialog("将所有项目重置为“未测试”并清除备注？", isPresented: $confirmReset, titleVisibility: .visible) {
             Button("重置", role: .destructive) { store.resetAll() }
         }
@@ -238,7 +238,7 @@ private struct ManualTestItemView: View {
                 Button("保存备注") { store.set(item.id, note: note) }
             } header: { Text("备注") } footer: { Text("备注随诊断导出；其中的网址只保留域名。") }
         }
-        .navigationTitle(item.title)
+        .pageTitle(item.title)
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { note = store.note(item.id) }
         .onDisappear { if note != store.note(item.id) { store.set(item.id, note: note) } }
@@ -295,7 +295,7 @@ struct BackgroundRuntimesView: View {
                 }
             }
         }
-        .navigationTitle("扩展后台运行时")
+        .pageTitle("扩展后台运行时")
         .onReceive(refresh) { _ in tick += 1 }
     }
 
@@ -328,7 +328,7 @@ private struct BackgroundTimelineView: View {
                 }
             }
         }
-        .navigationTitle("时间线")
+        .pageTitle("时间线")
     }
 }
 
@@ -406,6 +406,6 @@ struct SecurityLogView: View {
             }
             Section { Button("清除", role: .destructive) { log.clear() } }
         }
-        .navigationTitle("安全拒绝记录")
+        .pageTitle("安全拒绝记录")
     }
 }

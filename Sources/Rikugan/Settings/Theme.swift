@@ -25,7 +25,18 @@ import UIKit
         Preset(name: "经典蓝", hex: "#007AFF"),
     ]
 
-    static var uiColor: UIColor { UIColor(hex: AppServices.shared.prefs.themeColor) ?? UIColor(hex: defaultHex)! }
+    /// Whether the slanted interface is showing. Automated suites and design previews stay classic.
+    static var slant: Bool {
+        guard !SelfTestRunner.autoRun else { return false }
+        #if DEBUG
+        if DesignPreview.screen != nil { return false }
+        #endif
+        return AppServices.shared.prefs.interfaceStyle == .slant
+    }
+
+    /// The slanted interface has its own palette; the chosen theme colour belongs to classic.
+    static var uiColor: UIColor { slant ? Slant.uiRed : chosen }
+    static var chosen: UIColor { UIColor(hex: AppServices.shared.prefs.themeColor) ?? UIColor(hex: defaultHex)! }
     static var color: Color { Color(uiColor: uiColor) }
 
     /// UIKit chrome (alerts, menus, context menus) follows the theme too.
@@ -62,7 +73,7 @@ struct ThemeColorView: View {
     private let columns = [GridItem(.adaptive(minimum: 64), spacing: 14)]
 
     private var custom: Binding<Color> {
-        Binding(get: { Theme.color }, set: { services.prefs.themeColor = UIColor($0).hexString })
+        Binding(get: { Color(uiColor: Theme.chosen) }, set: { services.prefs.themeColor = UIColor($0).hexString })
     }
 
     var body: some View {
@@ -93,7 +104,7 @@ struct ThemeColorView: View {
             Section {
                 ColorPicker("自选颜色", selection: custom, supportsOpacity: false)
             } footer: {
-                Text("主题色用于按钮、图标、开关、进度条和选中状态。")
+                Text("主题色用于经典界面的按钮、图标、开关、进度条和选中状态。斜切界面使用自己的配色。")
             }
             Section {
                 HStack(spacing: 14) {
@@ -101,11 +112,11 @@ struct ThemeColorView: View {
                     Image(icon: "star").font(.title2).foregroundStyle(.tint)
                     Image(icon: "book").font(.title2).foregroundStyle(.tint)
                     Spacer()
-                    Toggle("", isOn: .constant(true)).labelsHidden()
+                    Toggle("", isOn: .constant(true)).bareToggle()
                 }
                 Button("按钮样式") {}.buttonStyle(.borderedProminent)
             } header: { Text("预览") }
         }
-        .navigationTitle("主题色")
+        .pageTitle("主题色")
     }
 }

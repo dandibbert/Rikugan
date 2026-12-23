@@ -16,7 +16,7 @@ struct BookmarksAndHistoryView: View {
                 .padding(.horizontal).padding(.vertical, 8)
                 if initialTab == 0 { BookmarkFolderView(parent: nil, onOpen: { dismiss() }) } else { HistoryListView(onOpen: { dismiss() }) }
             }
-            .navigationTitle(initialTab == 0 ? "书签" : "历史记录")
+            .pageTitle(initialTab == 0 ? "书签" : "历史记录")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
         }
@@ -43,7 +43,7 @@ struct BookmarkFolderView: View {
             ForEach(nodes) { node in
                 Group {
                     if node.isFolder {
-                        NavigationLink { BookmarkFolderView(parent: node.id, onOpen: onOpen).navigationTitle(node.title) } label: {
+                        NavigationLink { BookmarkFolderView(parent: node.id, onOpen: onOpen).pageTitle(node.title) } label: {
                             Label(node.title, icon: node.id == BookmarkNode.favoritesID ? "star" : "folder")
                         }
                     } else {
@@ -106,7 +106,7 @@ struct BookmarkEditor: View {
                     TextField("网址", text: Binding(get: { node.url ?? "" }, set: { node.url = $0 })).keyboardType(.URL).textInputAutocapitalization(.never)
                 }
             }
-            .navigationTitle("编辑书签")
+            .pageTitle("编辑书签")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
@@ -129,7 +129,7 @@ struct BookmarkMoveSheet: View {
                     Button { profile.bookmarks.move(node, to: folder.id); dismiss() } label: { Label(folder.title, icon: "folder") }
                 }
             }
-            .navigationTitle("移动到")
+            .pageTitle("移动到")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
         }
@@ -205,7 +205,7 @@ struct DownloadsView: View {
                 Section("已完成") { ForEach(finished) { DownloadRow(item: $0) } }
             }
         }
-        .navigationTitle("下载")
+        .pageTitle("下载")
         .navigationBarTitleDisplayMode(.inline)
         .confirmationDialog("删除 Rikugan 下载文件夹中的所有文件？", isPresented: $confirmDeleteFiles, titleVisibility: .visible) {
             Button("全部删除", role: .destructive) {

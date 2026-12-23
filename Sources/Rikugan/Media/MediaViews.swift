@@ -50,7 +50,7 @@ struct MediaSnifferView: View {
                     Text("FairPlay / Widevine 等 DRM 保护的媒体不在支持范围内；加密的 HLS 无法下载。")
                 }
             }
-            .navigationTitle("媒体资源")
+            .pageTitle("媒体资源")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } }
@@ -138,7 +138,7 @@ struct ImageGalleryView: View {
                 }
                 .padding(4)
             }
-            .navigationTitle("图片（\(images.count)）")
+            .pageTitle("图片（\(images.count)）")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("完成") { dismiss() } }
@@ -240,7 +240,7 @@ struct ImagePreview: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color.black)
-            .navigationTitle(image.width > 0 ? "\(image.width)×\(image.height)" : image.url.lastPathComponent)
+            .pageTitle(image.width > 0 ? "\(image.width)×\(image.height)" : image.url.lastPathComponent)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("完成") { dismiss() } }

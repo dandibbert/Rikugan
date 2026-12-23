@@ -37,6 +37,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             ScriptSyncService.shared.start()
             #if DEBUG
             DesignPreview.seedIfNeeded()
+            DesignPreview.applyInterface()
             #endif
         }
         return true

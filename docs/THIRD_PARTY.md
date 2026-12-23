@@ -27,3 +27,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## WDXL Lubrifont SC
+
+斜切界面的标题字体使用 [WDXL Lubrifont SC](https://github.com/NightFurySL2001/WD-XL-font)，文件未改动，随 App 一起分发。许可为 SIL Open Font License 1.1，全文见 `Sources/Rikugan/Resources/Fonts/WDXLLubrifontSC-OFL.txt`（也包含在 App 内）。

@@ -9,8 +9,13 @@ struct SheetContent: View {
     @EnvironmentObject private var services: AppServices
     @State private var importPreview: BrowserView.ImportPreview?
 
+    /// Fixed while the sheet is open: changing the interface in Settings closes the sheet, and
+    /// restyling its pages in the meantime would pop its navigation stack.
+    @State private var slant = Theme.slant
+
     var body: some View {
         content
+            .environment(\.slant, slant)
             // Feedback (toasts) must be visible while a sheet covers the browser.
             .overlay(alignment: .bottom) { ToastView().padding(.bottom, 24) }
             .onReceive(NotificationCenter.default.publisher(for: .rikuganImportPreview)) { note in
@@ -22,15 +27,22 @@ struct SheetContent: View {
             }
     }
 
+    @ViewBuilder private var classicAddons: some View {
+        switch item {
+        case .extensions: NavigationStack { ExtensionManagerView(importKind: $importKind) }
+        case .userscripts: NavigationStack { UserscriptManagerView(importKind: $importKind) }
+        default: NavigationStack { AdBlockSettingsView() }
+        }
+    }
+
     @ViewBuilder private var content: some View {
         switch item {
         case .settings: SettingsView(importKind: $importKind)
-        case .extensions: NavigationStack { ExtensionManagerView(importKind: $importKind) }
-        case .userscripts: NavigationStack { UserscriptManagerView(importKind: $importKind) }
+        case .extensions, .userscripts, .adblock:
+            if slant { SlantAddons(initial: item, importKind: $importKind) } else { classicAddons }
         case .bookmarks: BookmarksAndHistoryView(initialTab: 0)
         case .history: BookmarksAndHistoryView(initialTab: 1)
         case .downloads: NavigationStack { DownloadsView() }
-        case .adblock: NavigationStack { AdBlockSettingsView() }
         case .tabs: TabSwitcherView()
         case .media: if let tab = manager.activeTab { MediaSnifferView(tab: tab) }
         case .images: if let tab = manager.activeTab { ImageGalleryView(tab: tab) }
@@ -42,6 +54,7 @@ struct SheetContent: View {
         case .pageTools: EmptyView()
         case .translate: EmptyView()
         case .profiles: NavigationStack { ProfilesView() }
+        case .scriptSync: NavigationStack { ScriptSyncSettingsView() }
         case .selfTest: SelfTestView()
         }
     }

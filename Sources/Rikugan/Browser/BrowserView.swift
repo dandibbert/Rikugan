@@ -20,6 +20,10 @@ struct BrowserView: View {
     @State private var showQuickActionPicker = false
     @State private var importPreview: ImportPreview?
     @State private var layoutIgnoresKeyboard = false
+    // Slanted interface: the panel with the six switches and the "全部功能" page.
+    @State private var trayOpen = false
+    @State private var everythingOpen = false
+    @Environment(\.accessibilityReduceMotion) private var reduced
 
     struct ImportPreview: Identifiable { let id = UUID(); let archive: RikuganArchive; let source: String }
 
@@ -30,10 +34,51 @@ struct BrowserView: View {
     private var isRegular: Bool { sizeClass == .regular }
     private var bottomAddress: Bool { !isRegular && services.prefs.toolbarPosition == .bottom }
 
+    private var slant: Bool { Theme.slant }
+    /// Each interface presents its own tab overview; only the current one may see the request.
+    private var classicTabs: Binding<Bool> { Binding(get: { showTabs && !Theme.slant }, set: { showTabs = $0 }) }
+    private var slantTabs: Binding<Bool> { Binding(get: { showTabs && Theme.slant }, set: { showTabs = $0 }) }
+
+    private var slantBar: some View {
+        SlantBar(editing: $editing, sheet: $sheet, showTabs: $showTabs, trayOpen: $trayOpen, everythingOpen: $everythingOpen,
+                 showSidebar: $showSidebar, showCustomize: $showQuickActionPicker, regular: isRegular, onTop: isRegular || !bottomAddress)
+    }
+
+    @ViewBuilder private var slantPanel: some View {
+        if slant, let tab = manager.activeTab {
+            SlantPanel(tab: tab, open: $trayOpen, everythingOpen: $everythingOpen, sheet: $sheet, showTabs: $showTabs, showCustomize: $showQuickActionPicker)
+        }
+    }
+
     var body: some View {
+        presentations(
+            browser
+                .slantCover(isPresented: $everythingOpen) { everything }
+                .slantCover(isPresented: slantTabs) { SlantTabs { showTabs = false } }
+        )
+        .environment(\.slant, slant)
+        .onChange(of: services.prefs.interfaceStyle) { _, _ in trayOpen = false; everythingOpen = false; showTabs = false }
+        .onChange(of: manager.activeTabID) { _, _ in trayOpen = false }
+        .animation(.easeInOut(duration: 0.18), value: editing)
+    }
+
+    @ViewBuilder private var everything: some View {
+        if let tab = manager.activeTab {
+            SlantEverything(tab: tab, sheet: $sheet, showTabs: $showTabs, showCustomize: $showQuickActionPicker) { action in
+                everythingOpen = false
+                // Wait until the sweep has uncovered the page again.
+                if let action { DispatchQueue.main.asyncAfter(deadline: .now() + (reduced ? 0.05 : 0.46), execute: action) }
+            }
+        }
+    }
+
+    private var browser: some View {
         ZStack(alignment: .top) {
             VStack(spacing: 0) {
-                if isRegular {
+                if slant {
+                    if isRegular || !bottomAddress { slantBar }
+                    if isRegular { TabStrip() }
+                } else if isRegular {
                     RegularToolbar(editing: $editing, showSidebar: $showSidebar, showTabs: $showTabs, sheet: $sheet, importKind: $importKind)
                     TabStrip()
                     Divider()
@@ -56,7 +101,10 @@ struct BrowserView: View {
                         }
                     }
                 }
-                if !isRegular {
+                .overlay { slantPanel }
+                if slant {
+                    if bottomAddress { slantBar }
+                } else if !isRegular {
                     VStack(spacing: 0) {
                         Divider()
                         if bottomAddress {
@@ -84,6 +132,12 @@ struct BrowserView: View {
                     .transition(.opacity)
             }
         }
+        .background { if slant { Slant.paper.ignoresSafeArea() } }
+    }
+
+    /// Toasts, sheets and the notifications that open them (split from `body` for the type checker).
+    private func presentations(_ content: some View) -> some View {
+        content
         .overlay(alignment: .bottom) { ToastView().padding(.bottom, isRegular ? 24 : 110) }
         .overlay { if let busy = extensionInstaller.busy { BusyOverlay(text: busy) } }
         .overlay { if let url = scriptInstaller.loading { BusyOverlay(text: "正在获取脚本 \(url.lastPathComponent)…") } }
@@ -97,7 +151,7 @@ struct BrowserView: View {
             guard sheet == nil else { return }
             importPreview = ImportPreview(archive: box.archive, source: note.userInfo?["source"] as? String ?? "")
         }
-        .fullScreenCover(isPresented: $showTabs) { TabSwitcherView().environmentObjects(services, manager) }
+        .fullScreenCover(isPresented: classicTabs) { TabSwitcherView().environmentObjects(services, manager) }
         .sheet(item: $scriptInstaller.pending) { _ in UserscriptInstallSheet().environmentObject(scriptInstaller) }
         .sheet(item: $extensionInstaller.pending) { pending in ExtensionInstallSheet(pending: pending).environmentObject(extensionInstaller) }
         .sheet(item: $runtime.popup) { request in ExtensionPopupSheet(request: request).environmentObject(runtime) }
@@ -128,7 +182,6 @@ struct BrowserView: View {
         }
         .onReceive(services.$pendingOpen) { items in handlePending(items) }
         .onAppear { if SelfTestRunner.autoRun { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { sheet = .selfTest } } }
-        .animation(.easeInOut(duration: 0.18), value: editing)
     }
 
     private func handlePending(_ items: [AppServices.PendingOpen]) {
@@ -202,7 +255,7 @@ struct BrowserView: View {
 extension View {
     func environmentObjects(_ services: AppServices, _ manager: TabManager) -> some View {
         // Sheets get the theme tint too.
-        self.tint(Color(uiColor: UIColor(hex: services.prefs.themeColor) ?? UIColor(hex: Theme.defaultHex)!))
+        self.tint(Theme.color)
             .environmentObject(services)
             .environmentObject(manager)
             .environmentObject(services.profile)
@@ -223,16 +276,22 @@ extension View {
 struct TabContentView: View {
     @ObservedObject var tab: BrowserTab
     @EnvironmentObject private var services: AppServices
+    @Environment(\.slant) private var slant
+    @Environment(\.accessibilityReduceMotion) private var reduced
 
     var body: some View {
         ZStack(alignment: .top) {
-            if tab.isHome {
-                HomeView(tab: tab)
-            } else {
-                WebViewContainer(webView: tab.ensureWebView())
+            ZStack {
+                if tab.isHome {
+                    if slant { SlantHome(tab: tab).zIndex(1).transition(.slantReveal(reduced: reduced)) } else { HomeView(tab: tab) }
+                } else {
+                    WebViewContainer(webView: tab.ensureWebView()).transition(.identity)
+                }
             }
+            .animation(slant && !reduced ? Slant.curve(0.24) : nil, value: tab.isHome)
             VStack(spacing: 0) {
-                if tab.isLoading && !tab.isHome {
+                // The slanted address bar carries its own progress line.
+                if tab.isLoading && !tab.isHome && !slant {
                     ProgressView(value: max(0.05, tab.progress)).progressViewStyle(.linear).frame(height: 2)
                 }
                 if let item = tab.storeInstallCandidate {
@@ -252,7 +311,11 @@ struct TabContentView: View {
 struct LoadErrorView: View {
     let message: String
     let retry: () -> Void
+    @Environment(\.slant) private var slant
     var body: some View {
+        if slant { SlantError(message: message, retry: retry) } else { classic }
+    }
+    private var classic: some View {
         VStack(spacing: 14) {
             Image(icon: "wifi.exclamationmark").font(.system(size: 44)).foregroundStyle(.secondary)
             Text("无法打开页面").font(.title3.bold())
@@ -292,12 +355,17 @@ struct StoreInstallBanner: View {
 
 extension View {
     /// Shared look for the strips shown between the toolbar and the page.
-    func pageBanner() -> some View {
-        self.font(.subheadline)
+    func pageBanner() -> some View { modifier(PageBannerModifier()) }
+}
+
+private struct PageBannerModifier: ViewModifier {
+    @Environment(\.slant) private var slant
+    func body(content: Content) -> some View {
+        content.font(.subheadline)
             .padding(.horizontal, 14).padding(.vertical, 10)
             .frame(maxWidth: .infinity)
-            .background(.regularMaterial)
-            .overlay(alignment: .bottom) { Divider() }
+            .background(slant ? AnyShapeStyle(Slant.paper) : AnyShapeStyle(.regularMaterial))
+            .overlay(alignment: .bottom) { if slant { Rectangle().fill(Slant.edge).frame(height: 3) } else { Divider() } }
     }
 }
 
@@ -351,6 +419,7 @@ struct BusyOverlay: View {
 
 struct ToastView: View {
     @EnvironmentObject private var toasts: ToastCenter
+    @Environment(\.slant) private var slant
     var body: some View {
         if let toast = toasts.current {
             HStack(spacing: 10) {
@@ -361,8 +430,12 @@ struct ToastView: View {
                 }
             }
             .padding(.horizontal, 16).padding(.vertical, 11)
-            .background(.regularMaterial, in: Capsule())
-            .shadow(radius: 8, y: 2)
+            .foregroundStyle(slant ? AnyShapeStyle(Slant.onBlock) : AnyShapeStyle(.primary))
+            .padding(.horizontal, slant ? 10 : 0)
+            .background {
+                if slant { SlantBox(fill: Slant.block, stroke: Slant.edge, shadow: Slant.red, width: 1) }
+                else { Capsule().fill(.regularMaterial).shadow(radius: 8, y: 2) }
+            }
             .padding(.horizontal, 20)
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .id(toast.id)
@@ -423,6 +496,7 @@ struct FindBarContent: View {
     @State private var query = ""
     @State private var search: Task<Void, Never>?
     @FocusState private var focused: Bool
+    @Environment(\.slant) private var slant
 
     var body: some View {
         HStack(spacing: 10) {
@@ -440,9 +514,7 @@ struct FindBarContent: View {
                         .accessibilityIdentifier("findCount")
                 }
             }
-            .padding(.horizontal, 12)
-            .frame(height: 40)
-            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .modifier(FieldFrame(slant: slant))
             Button { step(false) } label: { Image(icon: "chevron.up") }
                 .disabled(tab.findResult.count < 2).accessibilityLabel("上一个")
             Button { step(true) } label: { Image(icon: "chevron.down") }
@@ -483,13 +555,23 @@ struct FindBarContent: View {
     }
 }
 
-struct AddressBarContent: View {
+/// The box around a text field in the browser chrome.
+struct FieldFrame: ViewModifier {
+    let slant: Bool
+    func body(content: Content) -> some View {
+        if slant {
+            content.padding(.leading, 20).padding(.trailing, 14).frame(height: 46).background { SlantBox(fill: Slant.card, stroke: Slant.edge) }
+        } else {
+            content.padding(.horizontal, 12).frame(height: 40)
+                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+    }
+}
+
+/// What the address bar shows while it is not being edited (Settings → 地址栏显示).
+struct AddressLabel: View {
     @ObservedObject var tab: BrowserTab
-    @EnvironmentObject private var runtime: ExtensionRuntime
     @EnvironmentObject private var services: AppServices
-    @EnvironmentObject private var manager: TabManager
-    @Binding var editing: Bool
-    @Binding var sheet: BrowserSheet?
 
     private var domain: String { Omnibox.displayText(for: tab.url) }
     private var pageTitle: String {
@@ -497,7 +579,7 @@ struct AddressBarContent: View {
         return t.isEmpty || t == tab.url?.host ? domain : t
     }
 
-    @ViewBuilder private var label: some View {
+    var body: some View {
         if tab.isHome {
             Text("搜索或输入网址").foregroundStyle(.secondary).font(.body).lineLimit(1)
         } else {
@@ -516,6 +598,13 @@ struct AddressBarContent: View {
             }
         }
     }
+}
+
+struct AddressBarContent: View {
+    @ObservedObject var tab: BrowserTab
+    @EnvironmentObject private var runtime: ExtensionRuntime
+    @Binding var editing: Bool
+    @Binding var sheet: BrowserSheet?
 
     var body: some View {
         HStack(spacing: 6) {
@@ -524,7 +613,7 @@ struct AddressBarContent: View {
                 if let url = tab.url, url.scheme == "https", !tab.isHome {
                     Image(icon: tab.hasSecureContent ? "lock.fill" : "lock.open").font(.caption2).foregroundStyle(.secondary)
                 }
-                label
+                AddressLabel(tab: tab)
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity)
@@ -666,7 +755,8 @@ struct CompactToolbar: View {
     }
 }
 
-struct BackForwardButton: View {
+/// Back / forward history of a tab as menu rows.
+struct HistoryMenuItems: View {
     @ObservedObject var tab: BrowserTab
     let forward: Bool
 
@@ -676,11 +766,18 @@ struct BackForwardButton: View {
     }
 
     var body: some View {
-        Menu {
-            ForEach(Array(historyItems.prefix(15).enumerated()), id: \.offset) { _, item in
-                Button(item.title?.isEmpty == false ? item.title! : item.url.absoluteString) { tab.webView?.go(to: item) }
-            }
-        } label: {
+        ForEach(Array(historyItems.prefix(15).enumerated()), id: \.offset) { _, item in
+            Button(item.title?.isEmpty == false ? item.title! : item.url.absoluteString) { tab.webView?.go(to: item) }
+        }
+    }
+}
+
+struct BackForwardButton: View {
+    @ObservedObject var tab: BrowserTab
+    let forward: Bool
+
+    var body: some View {
+        Menu { HistoryMenuItems(tab: tab, forward: forward) } label: {
             Image(icon: forward ? "chevron.forward" : "chevron.backward")
         } primaryAction: {
             forward ? tab.goForward() : tab.goBack()
@@ -690,21 +787,27 @@ struct BackForwardButton: View {
     }
 }
 
+struct TabsMenuItems: View {
+    @EnvironmentObject private var manager: TabManager
+
+    var body: some View {
+        Button { manager.newTab() } label: { Label("新标签页", icon: "plus") }
+        Button { manager.newTab(isPrivate: true) } label: { Label("新无痕标签页", icon: "hand.raised") }
+        if let tab = manager.activeTab {
+            Button(role: .destructive) { manager.close(tab) } label: { Label("关闭此标签页", icon: "xmark") }
+        }
+        if !manager.recentlyClosed.isEmpty {
+            Button { manager.reopenLastClosed() } label: { Label("恢复关闭的标签页", icon: "arrow.uturn.backward") }
+        }
+    }
+}
+
 struct TabsButton: View {
     @EnvironmentObject private var manager: TabManager
     @Binding var showTabs: Bool
 
     var body: some View {
-        Menu {
-            Button { manager.newTab() } label: { Label("新标签页", icon: "plus") }
-            Button { manager.newTab(isPrivate: true) } label: { Label("新无痕标签页", icon: "hand.raised") }
-            if let tab = manager.activeTab {
-                Button(role: .destructive) { manager.close(tab) } label: { Label("关闭此标签页", icon: "xmark") }
-            }
-            if !manager.recentlyClosed.isEmpty {
-                Button { manager.reopenLastClosed() } label: { Label("恢复关闭的标签页", icon: "arrow.uturn.backward") }
-            }
-        } label: {
+        Menu { TabsMenuItems() } label: {
             ZStack {
                 RoundedRectangle(cornerRadius: 5).stroke(lineWidth: 1.6).frame(width: 22, height: 22)
                 Text("\(min(manager.visibleTabs.count, 99))").font(.system(size: 11, weight: .semibold))
@@ -767,6 +870,7 @@ struct RegularToolbarContent: View {
 
 struct TabStrip: View {
     @EnvironmentObject private var manager: TabManager
+    @Environment(\.slant) private var slant
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -783,13 +887,15 @@ struct TabStrip: View {
             }
             .onChange(of: manager.activeTabID) { _, id in withAnimation { proxy.scrollTo(id) } }
         }
-        .background(.bar)
+        .background(slant ? AnyShapeStyle(Slant.paper) : AnyShapeStyle(.bar))
+        .overlay(alignment: .bottom) { if slant { Rectangle().fill(Slant.edge).frame(height: 4) } }
     }
 }
 
 struct TabStripItem: View {
     @ObservedObject var tab: BrowserTab
     @EnvironmentObject private var manager: TabManager
+    @Environment(\.slant) private var slant
     let active: Bool
 
     var body: some View {
@@ -799,7 +905,7 @@ struct TabStripItem: View {
             Text(tab.isHome ? "起始页" : tab.title).font(.footnote).lineLimit(1)
             Spacer(minLength: 0)
             Button { manager.close(tab) } label: {
-                Image(icon: "xmark").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Image(icon: "xmark").font(.caption.weight(.semibold)).foregroundStyle(slant && active ? AnyShapeStyle(Slant.onBlock) : AnyShapeStyle(.secondary))
                     .frame(width: 30, height: 30).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -808,7 +914,11 @@ struct TabStripItem: View {
         }
         .padding(.horizontal, 10)
         .frame(width: 190, height: 30)
-        .background(active ? Color(.systemBackground) : Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
+        .foregroundStyle(slant && active ? AnyShapeStyle(Slant.onBlock) : AnyShapeStyle(.primary))
+        .background {
+            if slant { SlantBox(fill: active ? Slant.block : Slant.card, stroke: Slant.edge, width: 1) }
+            else { RoundedRectangle(cornerRadius: 8).fill(active ? Color(.systemBackground) : Color(.secondarySystemBackground)) }
+        }
         .contextMenu { TabContextMenu(tab: tab) }
     }
 }

@@ -216,14 +216,17 @@ import UIKit
 
     /// Reorders tabs inside the current group / private space.
     func move(from source: IndexSet, to destination: Int) {
-        if isPrivateMode {
+        move(from: source, to: destination, isPrivate: isPrivateMode, group: currentGroupID)
+    }
+
+    private func move(from source: IndexSet, to destination: Int, isPrivate: Bool, group: UUID?) {
+        if isPrivate {
             var visible = privateTabs
             visible.rkMove(fromOffsets: source, toOffset: destination)
             tabs = tabs.filter { !$0.isPrivate } + visible
             scheduleSave()
             return
         }
-        let group = currentGroupID
         applySessionOp { SessionOps.reorderTabs(&$0, inGroup: group, from: source, to: destination) }
     }
 
@@ -245,9 +248,11 @@ import UIKit
 
     /// Drag & drop reorder: place `tab` before `target` (same group / space).
     func move(_ tab: BrowserTab, before target: BrowserTab) {
-        let space = isPrivateMode ? privateTabs : tabs(inGroup: currentGroupID)
+        guard tab.isPrivate == target.isPrivate else { return }
+        if !target.isPrivate, tab.groupID != target.groupID { move(tab, toGroup: target.groupID) }
+        let space = target.isPrivate ? privateTabs : tabs(inGroup: target.groupID)
         guard let from = space.firstIndex(where: { $0.id == tab.id }), let to = space.firstIndex(where: { $0.id == target.id }), from != to else { return }
-        move(from: IndexSet(integer: from), to: to > from ? to + 1 : to)
+        move(from: IndexSet(integer: from), to: to > from ? to + 1 : to, isPrivate: target.isPrivate, group: target.groupID)
     }
 
     func togglePin(_ tab: BrowserTab) {

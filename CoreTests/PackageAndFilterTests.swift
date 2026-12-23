@@ -401,6 +401,21 @@ final class MiscCoreTests: XCTestCase {
         XCTAssertEqual(prefs.searchEngineID, "bing")
         XCTAssertEqual(prefs.pageDarkMode, .on)
         XCTAssertEqual(prefs.toolbarPosition, .bottom)
+        // Settings saved before 1.2 have no interface; an unknown one must not lose the rest.
+        XCTAssertEqual(prefs.interfaceStyle, .slant)
+        XCTAssertEqual(prefs.recentTools, [])
+        let unknown = try JSONDecoder().decode(Preferences.self, from: Data(#"{"interfaceStyle":"later","searchEngineID":"bing"}"#.utf8))
+        XCTAssertEqual(unknown.interfaceStyle, .slant)
+        XCTAssertEqual(unknown.searchEngineID, "bing")
+    }
+
+    func testInterfaceStyleAndRecentToolsPersist() throws {
+        var prefs = Preferences()
+        prefs.interfaceStyle = .classic
+        for id in ["a", "b", "c", "a", "d", "e", "f", "g"] { prefs.noteRecentTool(id) }
+        let decoded = try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(prefs))
+        XCTAssertEqual(decoded.interfaceStyle, .classic)
+        XCTAssertEqual(decoded.recentTools, ["g", "f", "e", "d", "a", "c"])
     }
 
     func testExportRoundTrip() throws {

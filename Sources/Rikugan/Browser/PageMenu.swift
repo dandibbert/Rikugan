@@ -77,9 +77,9 @@ struct PageMenuButton: View {
         ])
         let interval = Int(tab.autoRefreshInterval ?? 0)
         var refresh: [UIMenuElement] = [0, 5, 10, 30, 60, 300].map { seconds in
-            M.item(refreshTitle(seconds), checked: interval == seconds) { tab.autoRefreshInterval = seconds == 0 ? nil : TimeInterval(seconds) }
+            M.item(PageActions.refreshTitle(seconds), checked: interval == seconds) { tab.autoRefreshInterval = seconds == 0 ? nil : TimeInterval(seconds) }
         }
-        refresh.append(M.item("自定义…") { askCustomRefresh() })
+        refresh.append(M.item("自定义…") { PageActions.askCustomRefresh(tab) })
         var fill: [UIMenuElement] = [
             M.item("填充密码", icon: "key") { AutofillCoordinator.fillLogin(tab) },
             M.item("填充个人信息", icon: "person.text.rectangle") { AutofillCoordinator.fillProfile(tab) },
@@ -175,24 +175,4 @@ struct PageMenuButton: View {
         default: return "翻译网页"
         }
     }
-
-    private func refreshTitle(_ seconds: Int) -> String {
-        switch seconds {
-        case 0: return "关闭"
-        case 60: return "1 分钟"
-        case 300: return "5 分钟"
-        default: return "\(seconds) 秒"
-        }
-    }
-
-    private func askCustomRefresh() {
-        let alert = UIAlertController(title: "定时刷新", message: "刷新间隔（秒）。仅在应用处于前台时生效。", preferredStyle: .alert)
-        alert.addTextField { $0.keyboardType = .numberPad; $0.placeholder = "例如 15" }
-        alert.addAction(UIAlertAction(title: "取消", style: .cancel))
-        alert.addAction(UIAlertAction(title: "开始", style: .default) { _ in
-            if let value = Double(alert.textFields?.first?.text ?? ""), value >= 1 { tab.autoRefreshInterval = value }
-        })
-        Presenter.present(alert, from: tab.webView)
-    }
 }
-

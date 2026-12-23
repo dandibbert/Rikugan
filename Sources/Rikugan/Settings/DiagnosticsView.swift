@@ -268,7 +268,7 @@ struct DiagnosticsView: View {
                         Text((try? String(decoding: DiagnosticsReport.collect(includeErrorText: includeErrorText).json(), as: UTF8.self)) ?? "")
                             .font(.caption.monospaced()).textSelection(.enabled).padding()
                     }
-                    .navigationTitle("导出预览")
+                    .pageTitle("导出预览")
                 } label: { Text("预览导出内容") }
                 Button { export() } label: { Text("导出诊断报告（单个 JSON 文件）") }
             } header: { Text("导出") } footer: {
@@ -279,7 +279,7 @@ struct DiagnosticsView: View {
                 """)
             }
         }
-        .navigationTitle("诊断")
+        .pageTitle("诊断")
         .onReceive(refresh) { _ in report = DiagnosticsReport.collect() }
     }
 

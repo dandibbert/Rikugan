@@ -19,6 +19,15 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Section {
+                    Picker("界面风格", selection: $services.prefs.interfaceStyle) {
+                        ForEach(InterfaceStyle.allCases) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                } header: { Text("界面风格") } footer: {
+                    Text("两套界面共用标签页、书签、脚本、扩展和全部设置，可以随时切换。")
+                }
+                .onChange(of: services.prefs.interfaceStyle) { _, _ in dismiss() }
+                Section {
                     NavigationLink { ProfilesView() } label: {
                         Label("身份：\(profile.info.name)", icon: profile.info.symbol)
                     }
@@ -59,7 +68,7 @@ struct SettingsView: View {
                         .accessibilityIdentifier("build-info")
                 }
             }
-            .navigationTitle("设置")
+            .pageTitle("设置")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
         }
@@ -117,7 +126,7 @@ struct SearchSettingsView: View {
                 }
             } header: { Text("网址快捷方式") } footer: { Text("在地址栏输入「关键词 空格 内容」，例如「gh swift」。") }
         }
-        .navigationTitle("搜索")
+        .pageTitle("搜索")
     }
 }
 
@@ -151,7 +160,7 @@ struct AppearanceSettingsView: View {
                         Spacer()
                         Text(Theme.presets.first { $0.hex.uppercased() == services.prefs.themeColor.uppercased() }?.name ?? "自选")
                             .foregroundStyle(.secondary)
-                        Circle().fill(Theme.color).frame(width: 22, height: 22)
+                        Circle().fill(Color(uiColor: Theme.chosen)).frame(width: 22, height: 22)
                     }
                 }
                 NavigationLink { AppIconPickerView() } label: {
@@ -169,7 +178,7 @@ struct AppearanceSettingsView: View {
                 Toggle("恢复上次的标签页", isOn: $services.prefs.restoreTabs)
             }
         }
-        .navigationTitle("外观与工具栏")
+        .pageTitle("外观与工具栏")
     }
 }
 
@@ -198,7 +207,7 @@ struct HomepageSettingsView: View {
                 }
             }
         }
-        .navigationTitle("起始页")
+        .pageTitle("起始页")
         .onChange(of: photo) { _, item in
             guard let item else { return }
             Task {
@@ -275,7 +284,7 @@ struct WebFontSettingsView: View {
                 }
             } header: { Text("不替换字体的网站") }
         }
-        .navigationTitle("网页字体")
+        .pageTitle("网页字体")
     }
 }
 
@@ -328,7 +337,7 @@ struct SiteFontEditor: View {
                 FontChooser(title: "等宽字体", selection: binding(\.fontMono), allowNone: true)
             }
         }
-        .navigationTitle(host)
+        .pageTitle(host)
     }
 }
 
@@ -350,7 +359,7 @@ struct DarkModeSettingsView: View {
                 Stepper("对比度 \(services.prefs.darkModeContrast)%", value: $services.prefs.darkModeContrast, in: 50...150, step: 5)
             }
         }
-        .navigationTitle("网页深色模式")
+        .pageTitle("网页深色模式")
     }
 }
 
@@ -408,7 +417,7 @@ struct TranslationSettingsView: View {
                 }
             } header: { Text("自动翻译这些语言的网页") }
         }
-        .navigationTitle("网页翻译")
+        .pageTitle("网页翻译")
     }
 }
 
@@ -424,7 +433,7 @@ struct NavigationControlSettingsView: View {
                 Text("未阻止时，网页尝试打开其他 App（如 youtube://、weixin://）会先询问。Android intent:// 链接会改用网页提供的备用地址。每个网站可在网站设置中单独允许或阻止。")
             }
         }
-        .navigationTitle("页面跳转控制")
+        .pageTitle("页面跳转控制")
     }
 }
 
@@ -454,7 +463,7 @@ struct MediaSettingsView: View {
                 Toggle("重启后保留标签页缩略图", isOn: $services.prefs.persistTabThumbnails)
             } footer: { Text("缩略图保存在 App 缓存中（无痕标签页不保存），关闭标签页时删除。") }
         }
-        .navigationTitle("媒体与下载")
+        .pageTitle("媒体与下载")
         .onReceive(NotificationCenter.default.publisher(for: DownloadLocation.changed)) { _ in destination = DownloadLocation.destination }
     }
 }
@@ -470,7 +479,7 @@ struct PrivacySettingsView: View {
                 Button("清除 Cookie 与网站数据", role: .destructive) { confirm = true }
             } footer: { Text("只影响当前身份「\(profile.info.name)」。无痕标签页的数据在关闭后自动丢弃。") }
         }
-        .navigationTitle("清除浏览数据")
+        .pageTitle("清除浏览数据")
         .confirmationDialog("清除所有网站数据？将退出所有网站的登录。", isPresented: $confirm, titleVisibility: .visible) {
             Button("清除", role: .destructive) {
                 Task { await profile.clearWebsiteData(); ToastCenter.shared.show("网站数据已清除", symbol: "trash") }
@@ -507,7 +516,7 @@ struct DeveloperSettingsView: View {
                 Stepper("扩展后台空闲挂起：\(services.prefs.backgroundIdleSeconds) 秒", value: $services.prefs.backgroundIdleSeconds, in: 30...1800, step: 30)
             } footer: { Text("超过上限的后台标签页会被挂起（保存网址、历史、滚动位置与快照，释放 WKWebView），切回时恢复。收到内存警告时会挂起全部后台标签页。有打开端口的扩展后台不会被挂起。") }
         }
-        .navigationTitle("开发者")
+        .pageTitle("开发者")
     }
 }
 
@@ -541,7 +550,7 @@ struct CompatibilityView: View {
                 }
             }
         }
-        .navigationTitle("兼容性矩阵")
+        .pageTitle("兼容性矩阵")
     }
 }
 
@@ -566,7 +575,7 @@ struct CompatibilityDetailView: View {
                 Section("规则动作") { ForEach(entry.actions) { methodRow($0) } }
             }
         }
-        .navigationTitle("chrome.\(entry.namespace)")
+        .pageTitle("chrome.\(entry.namespace)")
     }
 
     private func methodRow(_ method: ChromeAPIMatrix.Method) -> some View {
@@ -592,6 +601,6 @@ struct AboutView: View {
                 Text("Rikugan 是一个原生 iOS / iPadOS 浏览器，内置用户脚本管理器、Chrome MV3 兼容运行时、内容拦截与网页工具。没有信息流、推荐内容或广告。").font(.footnote)
             }
         }
-        .navigationTitle("关于")
+        .pageTitle("关于")
     }
 }

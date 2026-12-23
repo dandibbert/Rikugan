@@ -29,6 +29,14 @@ import SwiftUI
         ("GitHub 中文化", "GitHub 界面翻译为中文", "https://github.com/*", false),
     ]
 
+    /// `-RikuganInterface slant|classic` picks the interface for a UI test, so a test never
+    /// depends on what an earlier one left in the settings.
+    static func applyInterface() {
+        let args = ProcessInfo.processInfo.arguments
+        guard let index = args.firstIndex(of: "-RikuganInterface"), index + 1 < args.count, let style = InterfaceStyle(rawValue: args[index + 1]) else { return }
+        AppServices.shared.prefs.interfaceStyle = style
+    }
+
     static func seedIfNeeded() {
         guard screen != nil else { return }
         let store = AppServices.shared.profile.userscripts

@@ -40,7 +40,7 @@ struct ExtensionManagerView: View {
                 Text("Rikugan 在自己的 WKWebView 环境中实现 Chrome Manifest V3 兼容运行时（不是 Safari Web Extension）。未实现的 API 会返回明确的 “Unsupported API” 错误。扩展默认不在无痕标签页运行。")
             }
         }
-        .navigationTitle("扩展")
+        .pageTitle("扩展")
         .alert("通过商店链接安装", isPresented: $askStoreLink) {
             TextField("商店链接或 32 位扩展 ID", text: $storeLink)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -88,7 +88,7 @@ struct ExtensionRow: View {
                     .font(.subheadline).foregroundStyle(record.lastErrors.isEmpty ? Color.secondary : Color.red).lineLimit(1)
             }
             Spacer()
-            Toggle("", isOn: Binding(get: { record.enabled }, set: { runtime.setEnabled(record.id, $0) })).labelsHidden()
+            Toggle("", isOn: Binding(get: { record.enabled }, set: { runtime.setEnabled(record.id, $0) })).bareToggle()
         }
     }
 }
@@ -162,7 +162,7 @@ struct ExtensionDetailView: View {
                     Button("移除扩展", role: .destructive) { confirmRemove = true }
                 }
             }
-            .navigationTitle(record.name)
+            .pageTitle(record.name)
             .navigationBarTitleDisplayMode(.inline)
             .sheet(isPresented: $showManifest) {
                 NavigationStack {
@@ -170,7 +170,7 @@ struct ExtensionDetailView: View {
                         Text(manifestText(loaded)).font(.footnote.monospaced()).textSelection(.enabled).padding()
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .navigationTitle("manifest.json").navigationBarTitleDisplayMode(.inline)
+                    .pageTitle("manifest.json").navigationBarTitleDisplayMode(.inline)
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { showManifest = false } } }
                 }
             }
@@ -228,7 +228,7 @@ struct ExtensionInstallSheet: View {
                     Text("只安装你信任的扩展。拥有“读取和修改所有网站的数据”权限的扩展可以看到你在网页上输入的内容。")
                 }
             }
-            .navigationTitle(pending.existing == nil ? "添加扩展" : "更新扩展")
+            .pageTitle(pending.existing == nil ? "添加扩展" : "更新扩展")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { installer.cancel() } }
@@ -253,7 +253,7 @@ struct PermissionPromptSheet: View {
                     ForEach(prompt.lines) { Text($0.text) }
                 }
             }
-            .navigationTitle("扩展权限")
+            .pageTitle("扩展权限")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("拒绝") { prompt.completion(false); dismiss() } }
@@ -281,7 +281,7 @@ struct ExtensionPopupSheet: View {
                     ProgressView()
                 }
             }
-            .navigationTitle(request.title)
+            .pageTitle(request.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
         }

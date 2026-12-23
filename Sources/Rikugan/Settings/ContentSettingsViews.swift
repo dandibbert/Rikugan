@@ -63,11 +63,11 @@ struct AdBlockSettingsView: View {
                     .onDelete { idx in idx.map { adBlock.allowlist[$0] }.forEach { adBlock.setAllowlisted($0, false) } }
             }
         }
-        .navigationTitle("内容拦截")
+        .pageTitle("内容拦截")
         .sheet(isPresented: $editingAll) {
             NavigationStack {
                 TextEditor(text: $allText).font(.caption.monospaced()).padding(.horizontal, 8)
-                    .navigationTitle("自定义规则").navigationBarTitleDisplayMode(.inline)
+                    .pageTitle("自定义规则").navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) { Button("取消") { editingAll = false } }
                         ToolbarItem(placement: .confirmationAction) { Button("保存") { adBlock.setCustomRules(allText); editingAll = false } }
@@ -89,7 +89,7 @@ struct SiteSettingsListView: View {
             }
             .onDelete { idx in let keys = profile.siteSettings.sites.keys.sorted(); idx.forEach { profile.siteSettings.remove(keys[$0]) } }
         }
-        .navigationTitle("网站设置")
+        .pageTitle("网站设置")
     }
 }
 
@@ -151,7 +151,7 @@ struct SiteSettingsDetailView: View {
                 } footer: { Text("网页权限与扩展权限相互独立。部分设置在刷新页面后生效。") }
             }
         }
-        .navigationTitle(host.isEmpty ? "网站设置" : host)
+        .pageTitle(host.isEmpty ? "网站设置" : host)
         .toolbar {
             if let tab {
                 ToolbarItem(placement: .confirmationAction) { Button("刷新页面") { tab.markInjected(for: URL(string: "about:invalid")!); tab.reload(); dismiss() } }
@@ -214,7 +214,7 @@ struct AutofillSettingsView: View {
                 Button { Task { unlocked = await Keychain.authenticate(reason: "查看保存的密码与支付信息") } } label: { Text("解锁以查看") }
             }
         }
-        .navigationTitle("密码与自动填充")
+        .pageTitle("密码与自动填充")
     }
 }
 
@@ -287,7 +287,7 @@ struct ProfilesView: View {
                 Button("创建") { services.profiles.create(name: name.isEmpty ? "新身份" : name, symbol: symbol); name = "" }
             }
         }
-        .navigationTitle("身份")
+        .pageTitle("身份")
     }
 }
 
@@ -312,7 +312,7 @@ struct ImportExportView: View {
                 Text("格式：rikugan-archive，版本 \(RikuganArchive.currentFormatVersion)。包含：设置、搜索引擎、网站设置、身份、标签页组、标签页（含顺序、当前组、当前标签页）、书签、用户脚本、字体元数据、内容拦截规则、扩展列表（仅元数据）。\n\n不包含：" + RikuganArchive.excludedAlways.joined(separator: "、") + "。\n\n导入前会显示预览，可选择“合并”或“替换”；导入前自动备份当前状态到 App 的 Backups 目录。")
             }
         }
-        .navigationTitle("导入与导出")
+        .pageTitle("导入与导出")
     }
 }
 
@@ -357,7 +357,7 @@ struct ArchiveImportSheet: View {
                 }
                 Section("不会导入的内容") { Text(archive.excluded.joined(separator: "、")).font(.footnote) }
             }
-            .navigationTitle("导入预览")
+            .pageTitle("导入预览")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }

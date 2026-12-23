@@ -9,7 +9,7 @@ concurrency:
   group: rikugan-${{ github.ref }}
   cancel-in-progress: true
 env:
-  APP_VERSION: "1.1.0"
+  APP_VERSION: "1.2.0"
 
 jobs:
   core-tests:
@@ -195,6 +195,17 @@ jobs:
           xcodebuild test-without-building -xctestrun "$XCTESTRUN" -destination "platform=iOS Simulator,id=$SIM" \
             -only-testing:RikuganUITests/BrowserUITests/testDesignScreenshots 2>&1 | tee design-shots.log | grep -E "error:|Test Case|\*\*" || true
           ls -la design-shots
+      - name: Both interfaces (navigation, switches, screenshots)
+        env:
+          TEST_RUNNER_RIKUGAN_SHOT_DIR: ${{ github.workspace }}/design-shots
+        run: |
+          set -o pipefail
+          SIM=$(xcrun simctl list devices booted -j | python3 -c 'import sys,json; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k in d for x in d[k]))')
+          XCTESTRUN=$(ls build/Build/Products/*.xctestrun | head -1)
+          T=RikuganUITests/BrowserUITests
+          xcodebuild test-without-building -xctestrun "$XCTESTRUN" -destination "platform=iOS Simulator,id=$SIM" \
+            -only-testing:$T/testSlantInterface -only-testing:$T/testSlantInterfaceDark \
+            -only-testing:$T/testSwitchInterface -only-testing:$T/testBasicBrowsingUI 2>&1 | tee interface.log | grep -E "error:|Test Case|\*\*"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

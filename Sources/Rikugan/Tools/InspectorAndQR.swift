@@ -37,7 +37,7 @@ struct WebInspectorView: View {
                         .task { await loadStorage() }
                 }
             }
-            .navigationTitle("网页检查器")
+            .pageTitle("网页检查器")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } }
@@ -132,7 +132,7 @@ struct QRCodeSheet: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .navigationTitle("二维码")
+            .pageTitle("二维码")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
         }
@@ -158,7 +158,7 @@ struct QRScannerSheet: View {
                 }
                 .padding(.bottom, 40)
             }
-            .navigationTitle("扫描二维码")
+            .pageTitle("扫描二维码")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
             .onChange(of: photo) { _, item in

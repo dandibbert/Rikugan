@@ -266,7 +266,7 @@ struct ToolbarCustomizeView: View {
                 Text("设置双击动作后，单击地址栏进入编辑会稍有延迟。")
             }
         }
-        .navigationTitle("工具栏与手势")
+        .pageTitle("工具栏与手势")
     }
 
     private func slotSummary(_ index: Int) -> String {
@@ -300,7 +300,7 @@ struct ToolbarSlotEditor: View {
                 } header: { Text("长按") }
             }
         }
-        .navigationTitle("按钮 \(index + 1)")
+        .pageTitle("按钮 \(index + 1)")
         .navigationBarTitleDisplayMode(.inline)
     }
 

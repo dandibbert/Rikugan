@@ -372,7 +372,7 @@ struct ScriptSyncSettingsView: View {
         }
         .listStyle(.insetGrouped)
         .scrollDismissesKeyboard(.interactively)
-        .navigationTitle("脚本同步")
+        .pageTitle("脚本同步")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -675,7 +675,7 @@ struct ConflictResolveView: View {
             .padding(16)
         }
         .background(Color(.systemGroupedBackground))
-        .navigationTitle("解决冲突")
+        .pageTitle("解决冲突")
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom) {
             HStack(spacing: 10) {
@@ -830,7 +830,7 @@ struct SyncExclusionsView: View {
                 }
             }
         }
-        .navigationTitle("不参与同步")
+        .pageTitle("不参与同步")
         .navigationBarTitleDisplayMode(.inline)
         .id(service.revision)
     }

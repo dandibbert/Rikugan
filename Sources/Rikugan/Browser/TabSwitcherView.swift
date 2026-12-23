@@ -236,7 +236,7 @@ struct GroupOrderSheet: View {
                 .onMove { manager.reorderGroups(from: $0, to: $1) }
             }
             .environment(\.editMode, .constant(.active))
-            .navigationTitle("标签页组顺序")
+            .pageTitle("标签页组顺序")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
         }

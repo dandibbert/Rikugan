@@ -196,7 +196,7 @@ struct UserscriptManagerView: View {
         .contentMargins(.top, 4, for: .scrollContent)
         .environment(\.editMode, $editMode)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索名称、描述或网站")
-        .navigationTitle("用户脚本")
+        .pageTitle("用户脚本")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
@@ -298,7 +298,7 @@ struct UserscriptRow<Destination: View>: View {
                 Spacer(minLength: 8)
                 if !selecting {
                     Toggle("启用", isOn: Binding(get: { script.enabled }, set: { store.setEnabled(script.id, $0) }))
-                        .labelsHidden()
+                        .bareToggle()
                         .tint(.green)
                 }
             }
@@ -448,7 +448,7 @@ struct UserscriptDetailView: View {
                     Button("删除脚本", role: .destructive) { store.delete(script.id); dismiss() }
                 }
             }
-            .navigationTitle(script.name)
+            .pageTitle(script.name)
             .navigationBarTitleDisplayMode(.inline)
         }
     }
@@ -492,7 +492,7 @@ struct ScriptEditorSheet: View {
                 CodeEditorView(text: $source, highlightLines: Set(diagnostics.issues.filter { $0.severity == .error }.map(\.line)))
                     .ignoresSafeArea(.keyboard, edges: .bottom)
             }
-            .navigationTitle(target.script?.name ?? "新脚本")
+            .pageTitle(target.script?.name ?? "新脚本")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
@@ -588,7 +588,7 @@ struct UserscriptInstallSheet: View {
                     }
                     if let error { Section { Text(error).foregroundStyle(.red) } }
                 }
-                .navigationTitle("安装用户脚本")
+                .pageTitle("安装用户脚本")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("取消") { installer.pending = nil } }
@@ -607,7 +607,7 @@ struct UserscriptInstallSheet: View {
                 .sheet(isPresented: $showSource) {
                     NavigationStack {
                         ScrollView { Text(pending.source).font(.footnote.monospaced()).textSelection(.enabled).padding().frame(maxWidth: .infinity, alignment: .leading) }
-                            .navigationTitle("源代码").navigationBarTitleDisplayMode(.inline)
+                            .pageTitle("源代码").navigationBarTitleDisplayMode(.inline)
                             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { showSource = false } } }
                     }
                 }

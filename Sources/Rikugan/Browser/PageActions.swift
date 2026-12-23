@@ -111,4 +111,23 @@ import SwiftUI
         default: TranslationCoordinator.translate(tab)
         }
     }
+
+    static func refreshTitle(_ seconds: Int) -> String {
+        switch seconds {
+        case 0: return "关闭"
+        case 60: return "1 分钟"
+        case 300: return "5 分钟"
+        default: return "\(seconds) 秒"
+        }
+    }
+
+    static func askCustomRefresh(_ tab: BrowserTab) {
+        let alert = UIAlertController(title: "定时刷新", message: "刷新间隔（秒）。仅在应用处于前台时生效。", preferredStyle: .alert)
+        alert.addTextField { $0.keyboardType = .numberPad; $0.placeholder = "例如 15" }
+        alert.addAction(UIAlertAction(title: "取消", style: .cancel))
+        alert.addAction(UIAlertAction(title: "开始", style: .default) { _ in
+            if let value = Double(alert.textFields?.first?.text ?? ""), value >= 1 { tab.autoRefreshInterval = value }
+        })
+        Presenter.present(alert, from: tab.webView)
+    }
 }
