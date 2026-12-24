@@ -369,7 +369,7 @@ struct ScriptSyncSettingsView: View {
                 .accessibilityIdentifier("syncFrequency")
             } footer: {
                 Text(config.automatic ? "到时间后，在打开或回到 App 时同步。安装、修改、删除或开关脚本后仍会在几秒内同步，不受频率限制。"
-                                      : "只在点「立即同步」时同步，修改脚本后也不会自动上传。")
+                                      : "只在点「同步」时同步，修改脚本后也不会自动上传。")
             }
 
             Section("概况") {
