@@ -11,6 +11,21 @@ import CryptoKit
 // on a computer. Direction is decided from the etag seen at the last sync plus the MD5 of the
 // content both sides last agreed on; when both changed it is a conflict and nothing is overwritten.
 
+/// How often opening or returning to the app may start a sync (raw value: minutes).
+enum ScriptSyncFrequency: Int, CaseIterable, Identifiable {
+    case everyReturn = 0, quarterHour = 15, hourly = 60, daily = 1440, manual = -1
+    var id: Int { rawValue }
+    var title: String {
+        switch self {
+        case .everyReturn: return "每次回到 App"
+        case .quarterHour: return "最多每 15 分钟"
+        case .hourly: return "最多每小时"
+        case .daily: return "最多每天"
+        case .manual: return "仅手动"
+        }
+    }
+}
+
 struct ScriptSyncConfig: Codable, Equatable {
     var enabled = false
     /// WebDAV root, the same address entered in ScriptCat (ScriptCat/sync is appended).
@@ -25,6 +40,27 @@ struct ScriptSyncConfig: Codable, Equatable {
     var enableNewScripts = false
     /// Run on launch, when returning to the app and after local script changes.
     var automatic = true
+    /// Minutes that must pass before opening or returning to the app syncs again.
+    var intervalMinutes = ScriptSyncFrequency.hourly.rawValue
+
+    var frequency: ScriptSyncFrequency {
+        get { automatic ? (ScriptSyncFrequency(rawValue: intervalMinutes) ?? .hourly) : .manual }
+        set {
+            automatic = newValue != .manual
+            if newValue != .manual { intervalMinutes = newValue.rawValue }
+        }
+    }
+
+    /// Whether opening / returning to the app should sync now. Local changes that never reached the
+    /// cloud (`unsynced`) do not wait for the interval; no run starts within a minute of the last try.
+    func isDue(lastSync: Date?, lastAttempt: Date, unsynced: Bool, now: Date = Date()) -> Bool {
+        guard enabled, automatic, !url.isEmpty else { return false }
+        let sinceAttempt = now.timeIntervalSince(lastAttempt)
+        if sinceAttempt >= 0, sinceAttempt < 60 { return false }
+        guard !unsynced, let lastSync else { return true }
+        let elapsed = now.timeIntervalSince(lastSync)
+        return elapsed < 0 || elapsed >= Double(frequency.rawValue * 60)
+    }
 
     init() {}
     // Tolerant decoding, so a field added later does not reset the user's configuration.
@@ -38,6 +74,7 @@ struct ScriptSyncConfig: Codable, Equatable {
         syncStatus = try c.decodeIfPresent(Bool.self, forKey: .syncStatus) ?? d.syncStatus
         enableNewScripts = try c.decodeIfPresent(Bool.self, forKey: .enableNewScripts) ?? d.enableNewScripts
         automatic = try c.decodeIfPresent(Bool.self, forKey: .automatic) ?? d.automatic
+        intervalMinutes = try c.decodeIfPresent(Int.self, forKey: .intervalMinutes) ?? d.intervalMinutes
     }
     private static let defaults = ScriptSyncConfig()
 }
@@ -65,6 +102,8 @@ struct ScriptSyncState: Codable, Equatable {
     var forced: [String: String] = [:]
     /// cloud uuid -> script name, for conflicts found in the last run
     var conflicts: [String: String] = [:]
+    /// Conflicts and skipped scripts the user was already told about (cloud uuids)
+    var announced: Set<String> = []
     var lastSyncAt: Date?
     var lastError: String?
     var lastSummary: String?
@@ -83,9 +122,20 @@ struct ScriptSyncState: Codable, Equatable {
         skippedReasons = try c.decodeIfPresent([String: String].self, forKey: .skippedReasons) ?? [:]
         forced = try c.decodeIfPresent([String: String].self, forKey: .forced) ?? [:]
         conflicts = try c.decodeIfPresent([String: String].self, forKey: .conflicts) ?? [:]
+        announced = try c.decodeIfPresent(Set<String>.self, forKey: .announced) ?? []
         lastSyncAt = try c.decodeIfPresent(Date.self, forKey: .lastSyncAt)
         lastError = try c.decodeIfPresent(String.self, forKey: .lastError)
         lastSummary = try c.decodeIfPresent(String.self, forKey: .lastSummary)
+    }
+}
+
+extension ScriptSyncState {
+    /// True when there is a conflict or skipped script not announced yet. One that went away and
+    /// comes back counts as new.
+    mutating func announceProblems() -> Bool {
+        let current = Set(conflicts.keys).union(skippedReasons.keys)
+        defer { announced = current }
+        return !current.isSubset(of: announced)
     }
 }
 

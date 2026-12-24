@@ -277,3 +277,57 @@ final class LineDiffTests: XCTestCase {
         XCTAssertEqual(LineDiff.diff(old: "x\ny", new: "x\ny"), LineDiff.Result(hunks: [], added: 0, removed: 0))
     }
 }
+
+final class ScriptSyncFrequencyTests: XCTestCase {
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+    private func config(_ frequency: ScriptSyncFrequency) -> ScriptSyncConfig {
+        var c = ScriptSyncConfig(); c.enabled = true; c.url = "https://dav.example.com/"; c.frequency = frequency
+        return c
+    }
+    private func due(_ c: ScriptSyncConfig, synced minutes: Double?, attempt: Double = 10_000, unsynced: Bool = false) -> Bool {
+        c.isDue(lastSync: minutes.map { now.addingTimeInterval(-$0 * 60) }, lastAttempt: now.addingTimeInterval(-attempt * 60), unsynced: unsynced, now: now)
+    }
+
+    func testIntervalLimitsReturnsToTheApp() {
+        XCTAssertFalse(due(config(.hourly), synced: 59))
+        XCTAssertTrue(due(config(.hourly), synced: 60))
+        XCTAssertFalse(due(config(.daily), synced: 600))
+        XCTAssertTrue(due(config(.everyReturn), synced: 2))
+        XCTAssertTrue(due(config(.daily), synced: nil))
+        XCTAssertTrue(due(config(.daily), synced: -5), "a clock set back must not block sync")
+    }
+
+    func testUnsyncedChangesDoNotWaitButRetriesAreSpaced() {
+        XCTAssertTrue(due(config(.daily), synced: 5, unsynced: true))
+        XCTAssertFalse(due(config(.everyReturn), synced: nil, attempt: 0.5, unsynced: true))
+    }
+
+    func testManualNeverRunsByItself() {
+        XCTAssertFalse(due(config(.manual), synced: nil, unsynced: true))
+        var off = config(.everyReturn); off.enabled = false
+        XCTAssertFalse(due(off, synced: nil))
+    }
+
+    func testOlderConfigurationsBecomeHourlyOrStayManual() throws {
+        func decode(_ json: String) throws -> ScriptSyncConfig { try JSONDecoder().decode(ScriptSyncConfig.self, from: Data(json.utf8)) }
+        XCTAssertEqual(try decode(#"{"enabled":true,"automatic":true}"#).frequency, .hourly)
+        XCTAssertEqual(try decode(#"{"enabled":true,"automatic":false}"#).frequency, .manual)
+        XCTAssertEqual(try decode(#"{"intervalMinutes":7}"#).frequency, .hourly)
+        let saved = try JSONDecoder().decode(ScriptSyncConfig.self, from: JSONEncoder().encode(config(.daily)))
+        XCTAssertEqual(saved.frequency, .daily)
+    }
+
+    func testProblemsAreAnnouncedOnce() {
+        var state = ScriptSyncState()
+        XCTAssertFalse(state.announceProblems())
+        state.conflicts = ["a": "A"]
+        XCTAssertTrue(state.announceProblems())
+        XCTAssertFalse(state.announceProblems())
+        state.skippedReasons = ["b": "B"]
+        XCTAssertTrue(state.announceProblems())
+        state.conflicts = [:]
+        XCTAssertFalse(state.announceProblems())
+        state.conflicts = ["a": "A"]
+        XCTAssertTrue(state.announceProblems())
+    }
+}

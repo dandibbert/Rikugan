@@ -3,8 +3,8 @@ import SwiftUI
 import Combine
 
 /// Runs the ScriptCat-compatible WebDAV script sync (Core/ScriptCatSync.swift) for the active
-/// profile: on launch, when the app returns to the foreground, after local script changes and on
-/// demand. Configuration and sync records live in the profile directory; the password in the Keychain.
+/// profile: on launch and when the app returns to the foreground (at most as often as
+/// ScriptSyncFrequency allows), a few seconds after local script changes, and on demand. Configuration and sync records live in the profile directory; the password in the Keychain.
 @MainActor final class ScriptSyncService: ObservableObject {
     static let shared = ScriptSyncService()
 
@@ -16,7 +16,9 @@ import Combine
 
     private var applying = false
     private var pending: Task<Void, Never>?
-    private var lastForegroundRun = Date.distantPast
+    private var lastAttempt = Date.distantPast
+    /// Counts local script changes, so one made during a run is not marked as synced by it.
+    private var changes = 0
     private var cancellables: Set<AnyCancellable> = []
     private var storeWatch: AnyCancellable?
 
@@ -79,8 +81,11 @@ import Combine
         AppServices.shared.profiles.$active
             .sink { [weak self] profile in Task { @MainActor in self?.watch(profile) } }
             .store(in: &cancellables)
-        schedule(after: 3)
     }
+
+    /// Local changes that no successful run has covered yet. Survives a relaunch.
+    private func unsyncedKey(_ profile: ProfileContext) -> String { "rikugan.scriptSync.unsynced." + profile.id.uuidString }
+    private func setUnsynced(_ value: Bool, _ profile: ProfileContext) { UserDefaults.standard.set(value, forKey: unsyncedKey(profile)) }
 
     /// Local edits, installs, deletions and enable switches start a run a few seconds later.
     private func watch(_ profile: ProfileContext) {
@@ -88,16 +93,25 @@ import Combine
             .map { $0.map { "\($0.id)|\($0.enabled)|\($0.source.count)|\($0.updatedAt.timeIntervalSince1970)" } }
             .removeDuplicates()
             .dropFirst()
-            .sink { [weak self] _ in
-                guard let self, !self.applying else { return }
+            .sink { [weak self, weak profile] _ in
+                guard let self, let profile, !self.applying else { return }
+                self.changes += 1
+                self.setUnsynced(true, profile)
                 self.schedule(after: 4)
             }
-        schedule(after: 3)
+        pending?.cancel()
+        lastAttempt = .distantPast
+        scheduleIfDue(after: 3)
     }
 
-    func appBecameActive() {
-        guard Date().timeIntervalSince(lastForegroundRun) > 60 else { return }
-        schedule(after: 1)
+    func appBecameActive() { scheduleIfDue(after: 1) }
+
+    private func scheduleIfDue(after seconds: Double) {
+        let config = config()
+        guard config.enabled, config.automatic else { return } // skip reading the records when off
+        if config.isDue(lastSync: state().lastSyncAt, lastAttempt: lastAttempt, unsynced: UserDefaults.standard.bool(forKey: unsyncedKey(profile))) {
+            schedule(after: seconds)
+        }
     }
 
     func schedule(after seconds: Double) {
@@ -106,8 +120,8 @@ import Combine
         pending?.cancel()
         pending = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
-            guard !Task.isCancelled, let self else { return }
-            self.lastForegroundRun = Date()
+            guard !Task.isCancelled, let self, self.config().automatic else { return }
+            self.lastAttempt = Date()
             await self.run(manual: false)
         }
     }
@@ -129,6 +143,7 @@ import Combine
         progress = "正在连接 WebDAV…"
         defer { running = false; progress = nil; revision += 1 }
         var state = state(for: profile)
+        let seen = changes
         let adapter = UserScriptStoreSyncAdapter(store: profile.userscripts) { [weak self] applying in self?.applying = applying }
         do {
             let cloud = try WebDAVClient(address: config.url, username: config.username, password: password(for: profile))
@@ -137,7 +152,10 @@ import Combine
             do {
                 let report = try await engine.run()
                 state = engine.state
-                if manual || report.changedLocal || !report.conflicts.isEmpty || !report.skipped.isEmpty {
+                if seen == changes { setUnsynced(false, profile) }
+                // An automatic run mentions the same unresolved conflict or skipped script only once.
+                let news = state.announceProblems()
+                if manual || report.changedLocal || news {
                     ToastCenter.shared.show("脚本同步：" + report.summary, symbol: report.conflicts.isEmpty ? "checkmark.icloud" : "exclamationmark.icloud")
                 }
             } catch {
@@ -342,7 +360,16 @@ struct ScriptSyncSettingsView: View {
                 }
                 option("同步删除", detail: config.syncDelete ? "一端删除，另一端也删除" : "本机删除只影响本机，云端保留",
                        isOn: $config.syncDelete)
-                option("自动同步", detail: "打开 App、回到前台和修改脚本后", isOn: $config.automatic)
+            }
+
+            Section {
+                Picker("自动同步频率", selection: $config.frequency) {
+                    ForEach(ScriptSyncFrequency.allCases) { Text($0.title).tag($0) }
+                }
+                .accessibilityIdentifier("syncFrequency")
+            } footer: {
+                Text(config.automatic ? "到时间后，在打开或回到 App 时同步。安装、修改、删除或开关脚本后仍会在几秒内同步，不受频率限制。"
+                                      : "只在点「立即同步」时同步，修改脚本后也不会自动上传。")
             }
 
             Section("概况") {
