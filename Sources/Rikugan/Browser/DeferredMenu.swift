@@ -48,17 +48,27 @@ struct DeferredMenuButton: UIViewRepresentable {
     }
 }
 
-/// The same open-time menu as an invisible button laid over a SwiftUI label.
+/// The same open-time menu as an invisible button laid over a SwiftUI label. With `tap`, a tap
+/// runs it and the menu opens on a long press.
 struct DeferredMenuArea: UIViewRepresentable {
     var accessibilityLabel: String
     var accessibilityIdentifier: String
+    var accessibilityValue: String?
+    var tap: (@MainActor () -> Void)?
     var content: @MainActor () -> [UIMenuElement]
 
-    func makeCoordinator() -> DeferredMenuButton.Coordinator { .init(content: content) }
+    @MainActor final class Coordinator {
+        var content: @MainActor () -> [UIMenuElement]
+        var tap: (@MainActor () -> Void)?
+        init(content: @escaping @MainActor () -> [UIMenuElement]) { self.content = content }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(content: content) }
 
     func makeUIView(context: Context) -> UIButton {
         let button = UIButton(type: .custom)
-        button.showsMenuAsPrimaryAction = true
+        button.showsMenuAsPrimaryAction = tap == nil
+        if tap != nil { button.addAction(UIAction { [weak coordinator = context.coordinator] _ in coordinator?.tap?() }, for: .touchUpInside) }
         button.accessibilityIdentifier = accessibilityIdentifier
         for axis in [NSLayoutConstraint.Axis.horizontal, .vertical] { button.setContentHuggingPriority(.defaultLow, for: axis) }
         button.menu = UIMenu(children: [MenuBuilder.deferred { [weak coordinator = context.coordinator] in coordinator?.content() ?? [] }])
@@ -67,7 +77,9 @@ struct DeferredMenuArea: UIViewRepresentable {
 
     func updateUIView(_ button: UIButton, context: Context) {
         context.coordinator.content = content
+        context.coordinator.tap = tap
         button.accessibilityLabel = accessibilityLabel
+        button.accessibilityValue = accessibilityValue
         button.isEnabled = context.environment.isEnabled
     }
 }

@@ -157,8 +157,7 @@ private struct SlantBarContent: View {
     }
     private var six: some View {
         let lamps = self.lamps
-        return Button { trayOpen.toggle() } label: {
-            VStack(spacing: 3) {
+        return VStack(spacing: 3) {
                 Text("六").font(.custom(Slant.fontName, fixedSize: 25)).foregroundStyle(Color.white).frame(height: 26)
                 HStack(spacing: 3) {
                     ForEach(Array(lamps.enumerated()), id: \.offset) { _, lit in
@@ -168,13 +167,11 @@ private struct SlantBarContent: View {
             }
             .frame(width: 66, height: 46).background { SlantBox(fill: Slant.red) }
             .animation(reduced ? nil : Slant.curve(0.16), value: lamps)
-        }
-        .accessibilityLabel("六项开关").accessibilityValue("已开 \(lamps.filter { $0 }.count) 项").accessibilityIdentifier("slant.six")
-        .contextMenu {
-            Button { trayOpen = false; everythingOpen = true } label: { Label("全部功能", systemImage: "square.stack.3d.up") }
-            Button { QuickActions.perform(.settings, context) } label: { Label("设置", icon: "gearshape") }
-            Button { context.showCustomize.wrappedValue = true } label: { Label("按钮与手势", icon: "hammer") }
-        }
+            .accessibilityHidden(true)
+            .overlay {
+                PageMenuButton(tab: tab, sheet: context.sheet, importKind: .constant(nil),
+                               longPress: .init(value: "已开 \(lamps.filter { $0 }.count) 项", tap: { trayOpen.toggle() }, opening: { trayOpen = false }))
+            }
     }
 }
 
@@ -251,16 +248,27 @@ private struct SlantTray: View {
                 cell(2, "脚本", detail: scriptsDetail(site), on: site.scripts, id: "tray.scripts") {
                     if tab.isHome { leave { context.sheet.wrappedValue = .userscripts } } else { site.toggleScripts() }
                 }
-                .contextMenu { manage("管理用户脚本", .userscripts) }
+                .contextMenu {
+                    ForEach(tab.menuCommands) { command in
+                        Button("\(command.title)  ·  \(command.scriptName)") { leave { tab.runMenuCommand(command) } }
+                    }
+                    manage("管理用户脚本", .userscripts)
+                }
                 cell(3, "扩展", detail: extensionsDetail(site), on: site.extensions, id: "tray.extensions") {
                     if tab.isHome { leave { context.sheet.wrappedValue = .extensions } } else { site.toggleExtensions() }
-                }.disabled(tab.isPrivate).contextMenu { manage("管理扩展", .extensions) }
+                }.disabled(tab.isPrivate).contextMenu {
+                    ForEach(tab.isHome || tab.isPrivate ? [] : runtime.toolbarExtensions) { ext in
+                        Button(ext.displayName) { leave { runtime.performAction(ext, tab: tab) } }
+                    }
+                    manage("管理扩展", .extensions)
+                }
                 cell(4, "翻译", detail: translateDetail(site), on: site.translated, id: "tray.translate") { leave { PageActions.translate(tab) } }
                     .disabled(tab.isHome || site.compatibility)
                 cell(5, "阅读", detail: tab.isHome ? "打开网页后可用" : (site.compatibility ? "兼容模式中不可用" : "只看正文"), on: false, id: "tray.reader") {
                     leave { context.sheet.wrappedValue = .reader }
                 }.disabled(tab.isHome || site.compatibility)
             }
+            if !tab.isHome && !tab.menuCommands.isEmpty { commandRow }
             if !tab.isHome && !tab.isPrivate && !runtime.toolbarExtensions.isEmpty { extensionRow }
             if !ownButtons.isEmpty { ownRow }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: wide ? 9 : 5), spacing: 2) {
@@ -280,6 +288,24 @@ private struct SlantTray: View {
                 SlantLid(left: 30, right: 14).fill(Slant.paper)
                     .offset(y: arrived ? 0 : 40).animation(Slant.motion(0.2, reduced: reduced, delay: 0.05), value: arrived)
             }
+        }
+    }
+
+    /// Commands the scripts on this page registered, one tap each.
+    private var commandRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(tab.menuCommands) { command in
+                    Button { leave { tab.runMenuCommand(command) } } label: {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(command.title).font(.system(size: 14, weight: .bold)).lineLimit(1)
+                            Text(command.scriptName).font(.system(size: 11)).foregroundStyle(Slant.soft).lineLimit(1)
+                        }
+                        .frame(maxWidth: 190, alignment: .leading).fixedSize(horizontal: true, vertical: false)
+                        .padding(.horizontal, 18).frame(height: 44).background { SlantBox(fill: Slant.card, stroke: Slant.edge) }
+                    }.accessibilityIdentifier("tray.command")
+                }
+            }.padding(.horizontal, 2)
         }
     }
 

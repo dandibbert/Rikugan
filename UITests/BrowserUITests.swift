@@ -157,6 +157,23 @@ final class BrowserUITests: XCTestCase {
         field.typeText("\n")
         sleep(6); shoot(app, prefix + "2-page")
 
+        // A long press opens the classic menu over the page.
+        any(app, "slant.six").press(forDuration: 1.2)
+        XCTAssertTrue(app.buttons["网页工具"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["脚本 / 扩展 / 拦截"].exists)
+        sleep(1); shoot(app, prefix + "2-menu")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.12)).tap(); sleep(1)
+
+        // So does the script switch, with its manager.
+        tap(app, "slant.six")
+        XCTAssertTrue(any(app, "tray.scripts").waitForExistence(timeout: 10)); sleep(1)
+        any(app, "tray.scripts").press(forDuration: 1.2)
+        XCTAssertTrue(app.buttons["管理用户脚本"].waitForExistence(timeout: 10))
+        app.buttons["管理用户脚本"].tap()
+        XCTAssertTrue(any(app, "addons.扩展").waitForExistence(timeout: 10)); sleep(1)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)))
+        sleep(2)
+
         tap(app, "slant.six")
         XCTAssertTrue(any(app, "tray.blocking").waitForExistence(timeout: 10))
         sleep(1); shoot(app, prefix + "3-switches")
