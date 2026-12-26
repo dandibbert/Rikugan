@@ -140,7 +140,7 @@ final class BrowserUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(any(app, "slant.six").waitForExistence(timeout: 30))
         // An earlier test may have left a page open.
-        if !any(app, "home.设置").waitForExistence(timeout: 3) { tap(app, "slant.six"); tap(app, "tray.新标签") }
+        if !any(app, "home.设置").waitForExistence(timeout: 3) { tap(app, "slant.six"); tap(app, "tray.newTab") }
         sleep(2); shoot(app, prefix + "1-home")
 
         tap(app, "addressBar")
@@ -167,7 +167,20 @@ final class BrowserUITests: XCTestCase {
         blocking.tap(); sleep(2)
         XCTAssertEqual(blocking.value as? String ?? "", before)
 
-        tap(app, "tray.everything")
+        // Every page tool of the classic menu is one tap away here.
+        for id in ["privateTab", "find", "share", "addBookmark", "desktop", "hide", "media", "images", "commands", "extensionMenu", "video",
+                   "autofill", "refresh", "site", "console", "pdf", "print", "qrCode", "bookmarks", "history", "downloads", "settings"] {
+            XCTAssertTrue(any(app, "tray." + id).exists, "tray." + id)
+        }
+        tap(app, "tray.refresh")
+        XCTAssertTrue(app.buttons["自定义…"].waitForExistence(timeout: 10))
+        sleep(1); shoot(app, prefix + "3-menu")
+        app.buttons["30 秒"].tap(); sleep(2)
+        tap(app, "slant.six"); tap(app, "tray.refresh")
+        XCTAssertTrue(app.buttons["关闭"].waitForExistence(timeout: 10))
+        app.buttons["关闭"].tap(); sleep(2)
+
+        tap(app, "slant.six"); tap(app, "tray.everything")
         sleep(2); shoot(app, prefix + "4-everything")
         for group in ["提取", "标签", "能力", "资料", "我的", "页面"] { tap(app, "category." + group) }
         tap(app, "action.find")

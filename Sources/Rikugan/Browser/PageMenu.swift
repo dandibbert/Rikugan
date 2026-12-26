@@ -150,7 +150,7 @@ struct PageMenuButton: View {
     }
 
     /// Extension icons at menu size (the SwiftUI menu used the same 22 pt thumbnail).
-    private static func menuImage(_ image: UIImage?) -> UIImage? {
+    static func menuImage(_ image: UIImage?) -> UIImage? {
         guard let image else { return Icons.uiImage("puzzlepiece.extension") }
         return image.preparingThumbnail(of: CGSize(width: 22, height: 22)) ?? image
     }

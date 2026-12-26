@@ -9,7 +9,7 @@ concurrency:
   group: rikugan-${{ github.ref }}
   cancel-in-progress: true
 env:
-  APP_VERSION: "1.2.1"
+  APP_VERSION: "1.2.2"
 
 jobs:
   core-tests:

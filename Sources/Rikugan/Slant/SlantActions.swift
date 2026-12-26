@@ -5,7 +5,7 @@ import UIKit
 /// both interfaces run the same code (PageActions, QuickActions, BrowserSheet).
 enum SlantAction: String, CaseIterable, Identifiable {
     case translate, reader, desktop, dark, find, hide, refresh, zoom, scrollTop, site
-    case media, images, pip, fullscreen, playPause, pdf, print, qrCode, qrScan, share
+    case media, images, video, pip, fullscreen, playPause, pdf, print, qrCode, qrScan, share
     case newTab, privateTab, reopen, allTabs, closeTab, closeOthers, home
     case scripts, commands, sync, extensions, extensionMenu, blocking, autofill, console
     case bookmarks, history, addBookmark, addFavorite, downloads
@@ -20,6 +20,36 @@ enum SlantAction: String, CaseIterable, Identifiable {
         ("资料", [.bookmarks, .history, .addBookmark, .addFavorite, .downloads]),
         ("我的", [.profiles, .toolbar, .settings]),
     ]
+
+    /// Shown directly in the panel above the address bar; everything else is one page further.
+    static let onPage: [SlantAction] = [
+        .newTab, .privateTab, .find, .share,
+        .addBookmark, .desktop, .hide, .media, .images,
+        .commands, .extensionMenu, .video, .autofill, .refresh,
+        .site, .console, .pdf, .print, .qrCode,
+        .bookmarks, .history, .downloads, .settings,
+    ]
+    static let onHome: [SlantAction] = [.newTab, .privateTab, .reopen, .bookmarks, .history, .downloads, .qrScan, .sync, .settings]
+
+    /// Names that fit under an icon in the panel.
+    var short: String {
+        switch self {
+        case .newTab: return "新标签"
+        case .privateTab: return "无痕"
+        case .reopen: return "恢复关闭"
+        case .find: return "查找"
+        case .desktop: return "桌面版"
+        case .media: return "媒体"
+        case .images: return "图片"
+        case .extensionMenu: return "扩展"
+        case .console: return "检查器"
+        case .pdf: return "存 PDF"
+        case .qrCode: return "二维码"
+        case .qrScan: return "扫码"
+        case .history: return "历史"
+        default: return title
+        }
+    }
 
     var title: String { info.0 }
     var symbol: String { info.1 }
@@ -37,6 +67,7 @@ enum SlantAction: String, CaseIterable, Identifiable {
         case .site: return ("网站设置", "slider.horizontal.3")
         case .media: return ("媒体资源", "play.rectangle.on.rectangle")
         case .images: return ("查看图片", "photo.on.rectangle")
+        case .video: return ("视频", "video")
         case .pip: return ("画中画", "pip.enter")
         case .fullscreen: return ("视频全屏", "video")
         case .playPause: return ("播放 / 暂停", "playpause")
@@ -74,14 +105,14 @@ enum SlantAction: String, CaseIterable, Identifiable {
     /// Entries that open a small menu of choices instead of acting at once.
     var hasMenu: Bool {
         switch self {
-        case .dark, .refresh, .commands, .extensionMenu, .autofill: return true
+        case .dark, .refresh, .commands, .extensionMenu, .video, .autofill: return true
         default: return false
         }
     }
 
     private var needsPage: Bool {
         switch self {
-        case .translate, .reader, .desktop, .dark, .find, .hide, .refresh, .zoom, .scrollTop, .site, .media, .images, .pip, .fullscreen,
+        case .translate, .reader, .desktop, .dark, .find, .hide, .refresh, .zoom, .scrollTop, .site, .media, .images, .video, .pip, .fullscreen,
              .playPause, .pdf, .print, .qrCode, .share, .home, .commands, .extensionMenu, .autofill, .console, .addBookmark, .addFavorite: return true
         default: return false
         }
@@ -92,7 +123,6 @@ enum SlantAction: String, CaseIterable, Identifiable {
         switch self {
         case .reopen: return !manager.recentlyClosed.isEmpty
         case .closeOthers: return manager.visibleTabs.count > 1
-        case .extensionMenu: return !tab.isPrivate
         default: return true
         }
     }
@@ -119,10 +149,11 @@ enum SlantAction: String, CaseIterable, Identifiable {
         }
     }
 
-    @MainActor func perform(_ c: ToolbarActionContext) {
+    /// `remember`: list it under 最近用过 on the "全部功能" page.
+    @MainActor func perform(_ c: ToolbarActionContext, remember: Bool = true) {
         let tab = c.tab, manager = c.manager
         guard available(tab, manager) else { return }
-        AppServices.shared.prefs.noteRecentTool(rawValue)
+        if remember { AppServices.shared.prefs.noteRecentTool(rawValue) }
         switch self {
         case .translate: PageActions.translate(tab)
         case .reader: c.sheet.wrappedValue = .reader
@@ -162,54 +193,66 @@ enum SlantAction: String, CaseIterable, Identifiable {
         case .profiles: c.sheet.wrappedValue = .profiles
         case .toolbar: c.showCustomize.wrappedValue = true
         case .settings: c.sheet.wrappedValue = .settings
-        case .dark, .refresh, .commands, .extensionMenu, .autofill: break // choices come from SlantActionMenu
+        case .dark, .refresh, .commands, .extensionMenu, .video, .autofill: break // choices come from SlantActionMenu
         }
     }
 }
 
-/// Rows of the entries that offer choices. `run` closes the page first, then performs the choice.
-struct SlantActionMenu: View {
-    let action: SlantAction
-    @ObservedObject var tab: BrowserTab
-    let run: (@escaping () -> Void) -> Void
-    @EnvironmentObject private var autofill: AutofillStore
+/// Rows of the entries that offer choices, read when the menu opens. `run` closes the panel or page
+/// first, then performs the choice.
+@MainActor enum SlantActionMenu {
+    private typealias M = MenuBuilder
 
-    var body: some View {
+    static func rows(_ action: SlantAction, tab: BrowserTab, sheet: Binding<BrowserSheet?>, run: @escaping (@escaping () -> Void) -> Void) -> [UIMenuElement] {
+        func item(_ title: String, icon: String? = nil, image: UIImage? = nil, checked: Bool = false, disabled: Bool = false, _ choose: @escaping () -> Void) -> UIAction {
+            M.item(title, icon: icon, image: image, checked: checked, disabled: disabled) { run(choose) }
+        }
         switch action {
         case .dark:
             let current = tab.siteSettings.darkMode ?? .auto
-            check("跟随全局设置", current == .auto) { tab.setPageDarkMode(nil) }
-            check("本网站始终开启", current == .on) { tab.setPageDarkMode(.on) }
-            check("本网站始终关闭", current == .off) { tab.setPageDarkMode(.off) }
+            return [
+                item("跟随全局设置", checked: current == .auto) { tab.setPageDarkMode(nil) },
+                item("本网站始终开启", checked: current == .on) { tab.setPageDarkMode(.on) },
+                item("本网站始终关闭", checked: current == .off) { tab.setPageDarkMode(.off) },
+            ]
         case .refresh:
             let interval = Int(tab.autoRefreshInterval ?? 0)
-            ForEach([0, 5, 10, 30, 60, 300], id: \.self) { seconds in
-                check(PageActions.refreshTitle(seconds), interval == seconds) { tab.autoRefreshInterval = seconds == 0 ? nil : TimeInterval(seconds) }
-            }
-            Button("自定义…") { run { PageActions.askCustomRefresh(tab) } }
+            return [0, 5, 10, 30, 60, 300].map { seconds in
+                item(PageActions.refreshTitle(seconds), checked: interval == seconds) { tab.autoRefreshInterval = seconds == 0 ? nil : TimeInterval(seconds) }
+            } + [item("自定义…") { PageActions.askCustomRefresh(tab) }]
         case .commands:
-            if tab.menuCommands.isEmpty { Text("此页面没有脚本命令") }
-            ForEach(tab.menuCommands) { command in
-                Button("\(command.title)  ·  \(command.scriptName)") { run { tab.runMenuCommand(command) } }
-            }
+            let commands: [UIMenuElement] = tab.menuCommands.isEmpty
+                ? [M.note("此页面没有脚本命令")]
+                : tab.menuCommands.map { command in item("\(command.title)  ·  \(command.scriptName)") { tab.runMenuCommand(command) } }
+            return commands + [M.section([item("管理用户脚本", icon: "gearshape") { sheet.wrappedValue = .userscripts }])]
         case .extensionMenu:
-            let entries = tab.profile.extensions.contextMenuEntries(for: ["page", "all", "frame"], tab: tab, linkURL: nil)
-            if entries.isEmpty { Text("此页面没有扩展菜单") }
-            ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in
-                check(entry.title, entry.checked) { entry.run() }.disabled(!entry.enabled)
+            let runtime = tab.profile.extensions
+            var rows: [UIMenuElement] = runtime.toolbarExtensions.map { ext in
+                item(ext.displayName, image: PageMenuButton.menuImage(ext.actionState(for: tab.numericID).icon ?? ext.icon)) { runtime.performAction(ext, tab: tab) }
             }
+            let entries = runtime.contextMenuEntries(for: ["page", "all", "frame"], tab: tab, linkURL: nil)
+            if !entries.isEmpty {
+                rows.append(M.section(entries.map { entry in
+                    item(entry.title, image: PageMenuButton.menuImage(entry.image), checked: entry.checked, disabled: !entry.enabled) { entry.run() }
+                }))
+            }
+            if rows.isEmpty { rows = [M.note("没有启用的扩展")] }
+            return rows + [M.section([item("管理扩展", icon: "gearshape") { sheet.wrappedValue = .extensions }])]
+        case .video:
+            return [
+                item("画中画", icon: "pip.enter") { PageActions.videoAction(tab, "pip") },
+                item("全屏", icon: "arrow.up.left.and.arrow.down.right") { PageActions.videoAction(tab, "fullscreen") },
+                item("播放 / 暂停", icon: "playpause") { PageActions.videoAction(tab, "play") },
+            ]
         case .autofill:
-            Button("填充密码") { run { AutofillCoordinator.fillLogin(tab) } }
-            Button("填充个人信息") { run { AutofillCoordinator.fillProfile(tab) } }
-            ForEach(autofill.cards) { card in
-                Button("填充 \(card.nickname.isEmpty ? card.masked : card.nickname)") { run { AutofillCoordinator.fillCard(tab, card: card) } }
+            return [
+                item("填充密码", icon: "key") { AutofillCoordinator.fillLogin(tab) },
+                item("填充个人信息", icon: "person.text.rectangle") { AutofillCoordinator.fillProfile(tab) },
+            ] + AppServices.shared.autofill.cards.map { card in
+                item("填充 \(card.nickname.isEmpty ? card.masked : card.nickname)", icon: "creditcard") { AutofillCoordinator.fillCard(tab, card: card) }
             }
-        default: EmptyView()
+        default: return []
         }
-    }
-
-    @ViewBuilder private func check(_ title: String, _ on: Bool, _ choose: @escaping () -> Void) -> some View {
-        Button { run(choose) } label: { if on { Label(title, systemImage: "checkmark") } else { Text(title) } }
     }
 }
 

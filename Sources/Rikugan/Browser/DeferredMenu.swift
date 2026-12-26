@@ -48,6 +48,30 @@ struct DeferredMenuButton: UIViewRepresentable {
     }
 }
 
+/// The same open-time menu as an invisible button laid over a SwiftUI label.
+struct DeferredMenuArea: UIViewRepresentable {
+    var accessibilityLabel: String
+    var accessibilityIdentifier: String
+    var content: @MainActor () -> [UIMenuElement]
+
+    func makeCoordinator() -> DeferredMenuButton.Coordinator { .init(content: content) }
+
+    func makeUIView(context: Context) -> UIButton {
+        let button = UIButton(type: .custom)
+        button.showsMenuAsPrimaryAction = true
+        button.accessibilityIdentifier = accessibilityIdentifier
+        for axis in [NSLayoutConstraint.Axis.horizontal, .vertical] { button.setContentHuggingPriority(.defaultLow, for: axis) }
+        button.menu = UIMenu(children: [MenuBuilder.deferred { [weak coordinator = context.coordinator] in coordinator?.content() ?? [] }])
+        return button
+    }
+
+    func updateUIView(_ button: UIButton, context: Context) {
+        context.coordinator.content = content
+        button.accessibilityLabel = accessibilityLabel
+        button.isEnabled = context.environment.isEnabled
+    }
+}
+
 /// UIKit menu helpers that read like the SwiftUI menu code they replace.
 @MainActor enum MenuBuilder {
     static func item(_ title: String, icon: String? = nil, image: UIImage? = nil, checked: Bool = false, disabled: Bool = false,

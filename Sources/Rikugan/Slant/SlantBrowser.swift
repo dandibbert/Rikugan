@@ -224,7 +224,8 @@ private struct SlantTray: View {
     @State private var arrived = false
 
     var body: some View {
-        Group { if verticalSizeClass == .compact { ScrollView { panel } } else { panel } }
+        // Small phones and landscape: the panel scrolls instead of being cut off.
+        ViewThatFits(in: .vertical) { panel; ScrollView(showsIndicators: false) { panel } }
             .buttonStyle(SlantPress()).foregroundStyle(Slant.ink)
             .onAppear { arrived = true }
             .accessibilityElement(children: .contain).accessibilityIdentifier("slant.tray")
@@ -237,13 +238,23 @@ private struct SlantTray: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: wide ? 3 : 2), spacing: 8) {
                 cell(0, "外观", detail: site.compatibility ? "兼容模式中不可用" : site.darkSummary, on: site.dark, id: "tray.dark") { site.toggleDark() }
                     .disabled(site.compatibility)
+                    .contextMenu {
+                        if !tab.isHome {
+                            let own = tab.siteSettings.darkMode ?? .auto
+                            darkChoice("跟随全局设置", own == .auto, nil)
+                            darkChoice("本网站始终开启", own == .on, .on)
+                            darkChoice("本网站始终关闭", own == .off, .off)
+                        }
+                    }
                 cell(1, "拦截", detail: blockingDetail(site), on: site.blocking, id: "tray.blocking") { site.toggleBlocking() }
+                    .contextMenu { manage("内容拦截设置", .adblock) }
                 cell(2, "脚本", detail: scriptsDetail(site), on: site.scripts, id: "tray.scripts") {
                     if tab.isHome { leave { context.sheet.wrappedValue = .userscripts } } else { site.toggleScripts() }
                 }
+                .contextMenu { manage("管理用户脚本", .userscripts) }
                 cell(3, "扩展", detail: extensionsDetail(site), on: site.extensions, id: "tray.extensions") {
                     if tab.isHome { leave { context.sheet.wrappedValue = .extensions } } else { site.toggleExtensions() }
-                }.disabled(tab.isPrivate)
+                }.disabled(tab.isPrivate).contextMenu { manage("管理扩展", .extensions) }
                 cell(4, "翻译", detail: translateDetail(site), on: site.translated, id: "tray.translate") { leave { PageActions.translate(tab) } }
                     .disabled(tab.isHome || site.compatibility)
                 cell(5, "阅读", detail: tab.isHome ? "打开网页后可用" : (site.compatibility ? "兼容模式中不可用" : "只看正文"), on: false, id: "tray.reader") {
@@ -252,12 +263,13 @@ private struct SlantTray: View {
             }
             if !tab.isHome && !tab.isPrivate && !runtime.toolbarExtensions.isEmpty { extensionRow }
             if !ownButtons.isEmpty { ownRow }
-            HStack(spacing: 0) {
-                quick("前进", "chevron.forward", enabled: tab.canGoForward) { tab.goForward() }
-                quick("新标签", "plus") { context.manager.newTab() }
-                quick("查找", "doc.text.magnifyingglass", enabled: !tab.isHome) { PageActions.findInPage(tab) }
-                quick("分享", "square.and.arrow.up", enabled: !tab.isHome) { PageActions.share(tab) }
-                quick("全部功能", "square.stack.3d.up", id: "tray.everything") { everythingOpen = true }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: wide ? 9 : 5), spacing: 2) {
+                if !tab.isHome {
+                    Button { leave { tab.goForward() } } label: { quickLabel("前进", "chevron.forward") }
+                        .disabled(!tab.canGoForward).contextMenu { HistoryMenuItems(tab: tab, forward: true) }.accessibilityIdentifier("tray.forward")
+                }
+                ForEach(tab.isHome ? SlantAction.onHome : SlantAction.onPage) { quick($0) }
+                Button { leave { everythingOpen = true } } label: { quickLabel("全部功能", "square.stack.3d.up") }.accessibilityIdentifier("tray.everything")
             }
         }
         .frame(maxWidth: 760).frame(maxWidth: .infinity)
@@ -281,11 +293,14 @@ private struct SlantTray: View {
         }
     }
 
-    /// Buttons chosen in 工具栏与手势 that this interface does not already show elsewhere.
+    /// Buttons chosen in 工具栏与手势 that this interface does not already show elsewhere, plus
+    /// those with an assigned long press, which has nowhere else to go.
     private var ownButtons: [(button: ToolbarAction, longPress: ToolbarAction)] {
         let covered: Set<ToolbarAction> = [.back, .forward, .tabSwitcher, .pageMenu, .darkMode, .newTab, .findInPage, .share, .translate, .readerMode, .none]
         let layout = services.prefs.toolbarLayout.normalized
-        return zip(layout.buttons, layout.longPress).filter { !covered.contains($0.0) }.map { ($0.0, $0.1) }
+        // The bar itself honours the long press of these.
+        let onBar: Set<ToolbarAction> = sizeClass == .regular ? [.back, .forward, .tabSwitcher, .pageMenu, .none] : [.back, .tabSwitcher, .pageMenu, .none]
+        return zip(layout.buttons, layout.longPress).filter { !covered.contains($0.0) || ($0.1 != .none && !onBar.contains($0.0)) }.map { ($0.0, $0.1) }
     }
     private var ownRow: some View {
         HStack(spacing: 8) {
@@ -312,13 +327,55 @@ private struct SlantTray: View {
             .offset(x: arrived || reduced ? 0 : (index % 2 == 0 ? -70 : 70)).opacity(arrived || reduced ? 1 : 0)
             .animation(Slant.motion(0.17, reduced: reduced, delay: 0.04 + Double(index / 2) * 0.025), value: arrived)
     }
-    private func quick(_ title: String, _ symbol: String, enabled: Bool = true, id: String? = nil, action: @escaping () -> Void) -> some View {
-        Button { leave(action) } label: {
-            VStack(spacing: 5) {
-                Image(icon: symbol).font(.system(size: 19, weight: .semibold)).frame(height: 22)
-                Text(title).font(.system(size: 13, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
-            }.frame(maxWidth: .infinity).frame(height: 58)
-        }.disabled(!enabled).accessibilityIdentifier(id ?? "tray." + title)
+    @ViewBuilder private func quick(_ action: SlantAction) -> some View {
+        let label = quickLabel(action.short, action.symbol, count: count(action), on: isOn(action))
+        Group {
+            if action.hasMenu {
+                label.accessibilityHidden(true).overlay {
+                    DeferredMenuArea(accessibilityLabel: action.short, accessibilityIdentifier: "tray." + action.rawValue) {
+                        SlantActionMenu.rows(action, tab: tab, sheet: context.sheet) { leave($0) }
+                    }
+                }
+            } else {
+                Button { leave { action.perform(context, remember: false) } } label: { label }.accessibilityIdentifier("tray." + action.rawValue)
+            }
+        }
+        .disabled(!action.available(tab, context.manager))
+    }
+    private func count(_ action: SlantAction) -> Int {
+        switch action {
+        case .media: return tab.sniffedMedia.count
+        case .commands: return tab.menuCommands.count
+        default: return 0
+        }
+    }
+    private func isOn(_ action: SlantAction) -> Bool {
+        switch action {
+        case .desktop: return tab.desktopMode
+        case .refresh: return tab.autoRefreshInterval != nil
+        default: return false
+        }
+    }
+    private func quickLabel(_ title: String, _ symbol: String, count: Int = 0, on: Bool = false) -> some View {
+        VStack(spacing: 3) {
+            Image(icon: symbol).font(.system(size: 18, weight: .semibold)).foregroundStyle(on ? Slant.onBlock : Slant.ink)
+                .frame(width: 44, height: 26).background { if on { SlantBox(fill: Slant.block) } }
+                .overlay(alignment: .topTrailing) {
+                    if count > 0 {
+                        Text("\(min(count, 99))").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.white)
+                            .padding(.horizontal, 4).frame(minWidth: 16, minHeight: 15).background(Slant.red).offset(x: 4, y: -3)
+                    }
+                }
+            Text(title).font(.system(size: 12, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity).frame(height: 50).contentShape(Rectangle())
+        .accessibilityElement(children: .combine).accessibilityValue(on ? "开" : (count > 0 ? "\(count)" : ""))
+    }
+    private func manage(_ title: String, _ target: BrowserSheet) -> some View {
+        Button { leave { context.sheet.wrappedValue = target } } label: { Label(title, icon: "gearshape") }
+    }
+    private func darkChoice(_ title: String, _ on: Bool, _ value: TriState?) -> some View {
+        Button { tab.setPageDarkMode(value) } label: { if on { Label(title, systemImage: "checkmark") } else { Text(title) } }
     }
 
     private func blockingDetail(_ site: SlantSite) -> String {
@@ -483,11 +540,15 @@ struct SlantEverything: View {
     @ViewBuilder private func row(_ action: SlantAction) -> some View {
         Group {
             if action.hasMenu {
-                Menu { SlantActionMenu(action: action, tab: tab) { choice in close(choice) } } label: { rowLabel(action) }
+                rowLabel(action).accessibilityHidden(true).overlay {
+                    DeferredMenuArea(accessibilityLabel: action.title, accessibilityIdentifier: "action." + action.rawValue) {
+                        SlantActionMenu.rows(action, tab: tab, sheet: $sheet) { close($0) }
+                    }
+                }.opacity(action.available(tab, manager) ? 1 : 0.35)
             } else {
-                Button { close { action.perform(context) } } label: { rowLabel(action) }
+                Button { close { action.perform(context) } } label: { rowLabel(action) }.accessibilityIdentifier("action." + action.rawValue)
             }
-        }.disabled(!action.available(tab, manager)).accessibilityIdentifier("action." + action.rawValue)
+        }.disabled(!action.available(tab, manager))
     }
     private func rowLabel(_ action: SlantAction) -> some View {
         HStack(spacing: 10) {
