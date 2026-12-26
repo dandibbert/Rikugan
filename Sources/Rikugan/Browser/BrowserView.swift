@@ -20,10 +20,8 @@ struct BrowserView: View {
     @State private var showQuickActionPicker = false
     @State private var importPreview: ImportPreview?
     @State private var layoutIgnoresKeyboard = false
-    // Slanted interface: the panel with the six switches and the "全部功能" page.
-    @State private var trayOpen = false
-    @State private var everythingOpen = false
-    @Environment(\.accessibilityReduceMotion) private var reduced
+    /// Slanted interface: the open page of the panel above the address bar.
+    @State private var panel: SlantPage?
 
     struct ImportPreview: Identifiable { let id = UUID(); let archive: RikuganArchive; let source: String }
 
@@ -40,36 +38,25 @@ struct BrowserView: View {
     private var slantTabs: Binding<Bool> { Binding(get: { showTabs && Theme.slant }, set: { showTabs = $0 }) }
 
     private var slantBar: some View {
-        SlantBar(editing: $editing, sheet: $sheet, showTabs: $showTabs, trayOpen: $trayOpen, everythingOpen: $everythingOpen,
+        SlantBar(editing: $editing, sheet: $sheet, showTabs: $showTabs, page: $panel,
                  showSidebar: $showSidebar, showCustomize: $showQuickActionPicker, regular: isRegular, onTop: isRegular || !bottomAddress)
     }
 
     @ViewBuilder private var slantPanel: some View {
         if slant, let tab = manager.activeTab {
-            SlantPanel(tab: tab, open: $trayOpen, everythingOpen: $everythingOpen, sheet: $sheet, showTabs: $showTabs, showCustomize: $showQuickActionPicker)
+            SlantPanel(tab: tab, page: $panel, sheet: $sheet, showTabs: $showTabs, showCustomize: $showQuickActionPicker)
         }
     }
 
     var body: some View {
         presentations(
             browser
-                .slantCover(isPresented: $everythingOpen) { everything }
                 .slantCover(isPresented: slantTabs) { SlantTabs { showTabs = false } }
         )
         .environment(\.slant, slant)
-        .onChange(of: services.prefs.interfaceStyle) { _, _ in trayOpen = false; everythingOpen = false; showTabs = false }
-        .onChange(of: manager.activeTabID) { _, _ in trayOpen = false }
+        .onChange(of: services.prefs.interfaceStyle) { _, _ in panel = nil; showTabs = false }
+        .onChange(of: manager.activeTabID) { _, _ in panel = nil }
         .animation(.easeInOut(duration: 0.18), value: editing)
-    }
-
-    @ViewBuilder private var everything: some View {
-        if let tab = manager.activeTab {
-            SlantEverything(tab: tab, sheet: $sheet, showTabs: $showTabs, showCustomize: $showQuickActionPicker) { action in
-                everythingOpen = false
-                // Wait until the sweep has uncovered the page again.
-                if let action { DispatchQueue.main.asyncAfter(deadline: .now() + (reduced ? 0.05 : 0.46), execute: action) }
-            }
-        }
     }
 
     private var browser: some View {
@@ -138,7 +125,7 @@ struct BrowserView: View {
     /// Toasts, sheets and the notifications that open them (split from `body` for the type checker).
     private func presentations(_ content: some View) -> some View {
         content
-        .overlay(alignment: .bottom) { ToastView().padding(.bottom, isRegular ? 24 : 110) }
+        .overlay(alignment: .bottom) { ToastView().padding(.bottom, isRegular ? 24 : (slant && services.prefs.showShortcutRow ? 150 : 110)) }
         .overlay { if let busy = extensionInstaller.busy { BusyOverlay(text: busy) } }
         .overlay { if let url = scriptInstaller.loading { BusyOverlay(text: "正在获取脚本 \(url.lastPathComponent)…") } }
         .sheet(item: $sheet) { item in SheetContent(item: item, importKind: $importKind).environmentObjects(services, manager) }

@@ -129,10 +129,7 @@ struct SiteTile: View {
         }
         .buttonStyle(.plain)
         .task {
-            guard let url = URL(string: urlString), let host = url.host else { return }
-            if let cached = FaviconCache.shared.image(for: host) { icon = cached; return }
-            if let apple = URL(string: "https://\(host)/apple-touch-icon.png"), let image = await FaviconCache.shared.fetch(apple, host: host) { icon = image; return }
-            if let ico = URL(string: "https://\(host)/favicon.ico") { icon = await FaviconCache.shared.fetch(ico, host: host) }
+            icon = await FaviconCache.shared.siteIcon(for: urlString)
         }
     }
 }

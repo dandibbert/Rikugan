@@ -515,6 +515,15 @@ enum TranslationState: Equatable {
 
     func image(for host: String) -> UIImage? { images[host] }
 
+    /// The large touch icon when the site has one, otherwise its favicon.
+    func siteIcon(for urlString: String) async -> UIImage? {
+        guard let host = URL(string: urlString)?.host else { return nil }
+        if let cached = image(for: host) { return cached }
+        if let apple = URL(string: "https://\(host)/apple-touch-icon.png"), let image = await fetch(apple, host: host) { return image }
+        guard let ico = URL(string: "https://\(host)/favicon.ico") else { return nil }
+        return await fetch(ico, host: host)
+    }
+
     func fetch(_ url: URL, host: String) async -> UIImage? {
         var request = URLRequest(url: url, timeoutInterval: 8)
         request.setValue("image/*", forHTTPHeaderField: "Accept")

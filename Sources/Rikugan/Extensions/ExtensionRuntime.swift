@@ -588,6 +588,7 @@ import Combine
     // MARK: Context menus
 
     struct MenuEntry {
+        let extID: String
         let title: String
         let image: UIImage?
         let enabled: Bool
@@ -603,7 +604,7 @@ import Combine
                     (item.contexts.isEmpty ? contexts.contains("page") : !Set(item.contexts).isDisjoint(with: contexts.union(["all"])))
             }
             for item in visible {
-                entries.append(MenuEntry(title: item.title, image: ext.icon.map { $0.preparingThumbnail(of: CGSize(width: 20, height: 20)) ?? $0 },
+                entries.append(MenuEntry(extID: ext.id, title: item.title, image: ext.icon.map { $0.preparingThumbnail(of: CGSize(width: 20, height: 20)) ?? $0 },
                                          enabled: item.enabled, checked: item.checked) { [weak self, weak tab] in
                     guard let self, let tab else { return }
                     var info: [String: Any] = ["menuItemId": item.id, "editable": false, "pageUrl": tab.webView?.url?.absoluteString ?? ""]

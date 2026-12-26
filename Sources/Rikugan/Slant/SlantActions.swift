@@ -1,53 +1,54 @@
 import SwiftUI
 import UIKit
 
-/// Entries of the slanted interface's "全部功能" page. Together they cover the classic page menu;
-/// both interfaces run the same code (PageActions, QuickActions, BrowserSheet).
+/// Tools of the slanted interface's panel. Which of them the panel shows, and in which order, is
+/// PanelLayout; both interfaces run the same code (PageActions, QuickActions, BrowserSheet).
 enum SlantAction: String, CaseIterable, Identifiable {
-    case translate, reader, desktop, dark, find, hide, refresh, zoom, scrollTop, site
+    case desktop, find, hide, refresh, zoom, scrollTop, site
     case media, images, video, pip, fullscreen, playPause, pdf, print, qrCode, qrScan, share
-    case newTab, privateTab, reopen, allTabs, closeTab, closeOthers, home
-    case scripts, commands, sync, extensions, extensionMenu, blocking, autofill, console
+    case newTab, privateTab, reopen, allTabs, closeTab, closeOthers, home, forward
+    case scripts, sync, extensions, blocking, autofill, console
     case bookmarks, history, addBookmark, addFavorite, downloads
     case profiles, toolbar, settings
     var id: String { rawValue }
 
-    static let groups: [(title: String, actions: [SlantAction])] = [
-        ("页面", [.translate, .reader, .desktop, .dark, .find, .hide, .refresh, .zoom, .scrollTop, .site]),
-        ("提取", [.media, .images, .pip, .fullscreen, .playPause, .pdf, .print, .qrCode, .qrScan, .share]),
-        ("标签", [.newTab, .privateTab, .reopen, .allTabs, .closeTab, .closeOthers, .home]),
-        ("能力", [.scripts, .commands, .sync, .extensions, .extensionMenu, .blocking, .autofill, .console]),
-        ("资料", [.bookmarks, .history, .addBookmark, .addFavorite, .downloads]),
-        ("我的", [.profiles, .toolbar, .settings]),
-    ]
-
-    /// Shown directly in the panel above the address bar; everything else is one page further.
-    static let onPage: [SlantAction] = [
-        .newTab, .privateTab, .find, .share,
-        .addBookmark, .desktop, .hide, .media, .images,
-        .commands, .extensionMenu, .video, .autofill, .refresh,
-        .site, .console, .pdf, .print, .qrCode,
-        .bookmarks, .history, .downloads, .settings,
-    ]
-    static let onHome: [SlantAction] = [.newTab, .privateTab, .reopen, .bookmarks, .history, .downloads, .qrScan, .sync, .settings]
-
-    /// Names that fit under an icon in the panel.
+    /// Names that fit under an icon.
     var short: String {
         switch self {
         case .newTab: return "新标签"
         case .privateTab: return "无痕"
-        case .reopen: return "恢复关闭"
+        case .addBookmark: return "加书签"
+        case .addFavorite: return "加收藏"
         case .find: return "查找"
         case .desktop: return "桌面版"
         case .media: return "媒体"
         case .images: return "图片"
-        case .extensionMenu: return "扩展"
+        case .playPause: return "播放暂停"
         case .console: return "检查器"
         case .pdf: return "存 PDF"
         case .qrCode: return "二维码"
         case .qrScan: return "扫码"
         case .history: return "历史"
+        case .scrollTop: return "回顶部"
+        case .reopen: return "恢复关闭"
+        case .closeTab: return "关闭标签"
+        case .closeOthers: return "关闭其他"
+        case .home: return "回首页"
+        case .scripts: return "脚本管理"
+        case .extensions: return "扩展管理"
+        case .blocking: return "拦截规则"
+        case .toolbar: return "按钮设置"
         default: return title
+        }
+    }
+
+    /// Tools whose choices open inside the panel.
+    var page: SlantPage? {
+        switch self {
+        case .refresh: return .refresh
+        case .autofill: return .autofill
+        case .video: return .video
+        default: return nil
         }
     }
 
@@ -55,10 +56,7 @@ enum SlantAction: String, CaseIterable, Identifiable {
     var symbol: String { info.1 }
     private var info: (String, String) {
         switch self {
-        case .translate: return ("翻译网页", "character.bubble")
-        case .reader: return ("阅读模式", "doc.plaintext")
         case .desktop: return ("桌面版网站", "desktopcomputer")
-        case .dark: return ("网页深色", "moon")
         case .find: return ("页内查找", "doc.text.magnifyingglass")
         case .hide: return ("隐藏元素", "eye.slash")
         case .refresh: return ("定时刷新", "timer")
@@ -83,11 +81,10 @@ enum SlantAction: String, CaseIterable, Identifiable {
         case .closeTab: return ("关闭这个标签", "xmark")
         case .closeOthers: return ("关闭其他标签", "xmark.square")
         case .home: return ("回到首页", "house")
+        case .forward: return ("前进", "chevron.forward")
         case .scripts: return ("用户脚本", "curlybraces")
-        case .commands: return ("脚本命令", "terminal")
         case .sync: return ("脚本同步", "arrow.triangle.2.circlepath")
         case .extensions: return ("扩展", "puzzlepiece.extension")
-        case .extensionMenu: return ("扩展菜单", "puzzlepiece.extension.fill")
         case .blocking: return ("内容拦截", "shield.lefthalf.filled")
         case .autofill: return ("自动填充", "key")
         case .console: return ("网页检查器", "ladybug")
@@ -102,18 +99,10 @@ enum SlantAction: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Entries that open a small menu of choices instead of acting at once.
-    var hasMenu: Bool {
-        switch self {
-        case .dark, .refresh, .commands, .extensionMenu, .video, .autofill: return true
-        default: return false
-        }
-    }
-
     private var needsPage: Bool {
         switch self {
-        case .translate, .reader, .desktop, .dark, .find, .hide, .refresh, .zoom, .scrollTop, .site, .media, .images, .video, .pip, .fullscreen,
-             .playPause, .pdf, .print, .qrCode, .share, .home, .commands, .extensionMenu, .autofill, .console, .addBookmark, .addFavorite: return true
+        case .desktop, .find, .hide, .refresh, .zoom, .scrollTop, .site, .media, .images, .video, .pip, .fullscreen,
+             .playPause, .pdf, .print, .qrCode, .share, .home, .autofill, .console, .addBookmark, .addFavorite: return true
         default: return false
         }
     }
@@ -123,40 +112,25 @@ enum SlantAction: String, CaseIterable, Identifiable {
         switch self {
         case .reopen: return !manager.recentlyClosed.isEmpty
         case .closeOthers: return manager.visibleTabs.count > 1
+        case .forward: return tab.canGoForward
         default: return true
         }
     }
 
-    @MainActor func status(_ tab: BrowserTab, _ manager: TabManager) -> String {
-        let services = AppServices.shared, profile = tab.profile
-        func count(_ value: Int) -> String { value == 0 ? "" : "\(value)" }
+    /// Something worth a number on the icon.
+    @MainActor func count(_ tab: BrowserTab) -> Int { self == .media ? tab.sniffedMedia.count : 0 }
+    @MainActor func isOn(_ tab: BrowserTab) -> Bool {
         switch self {
-        case .translate: if case .translated(let original) = tab.translation { return original ? "看译文" : "看原文" }; return ""
-        case .desktop: return tab.desktopMode ? "开" : "关"
-        case .dark: return SlantSite(tab: tab).darkSummary
-        case .refresh: return tab.autoRefreshInterval.map { PageActions.refreshTitle(Int($0)) } ?? "关"
-        case .media: return count(tab.sniffedMedia.count)
-        case .reopen: return manager.recentlyClosed.first.map { String($0.title.prefix(8)) } ?? ""
-        case .allTabs: return "\(manager.tabs.count)"
-        case .scripts: return "\(profile.userscripts.scripts.filter(\.enabled).count) / \(profile.userscripts.scripts.count)"
-        case .commands: return count(tab.menuCommands.count)
-        case .sync: return ScriptSyncService.shared.config().enabled ? "开" : "关"
-        case .extensions: return "\(profile.extensions.records.filter(\.enabled).count) / \(profile.extensions.records.count)"
-        case .blocking: return services.prefs.adBlockEnabled ? "开" : "关"
-        case .bookmarks: return count(profile.bookmarks.nodes.filter { !$0.isFolder }.count)
-        case .profiles: return profile.info.name
-        default: return ""
+        case .desktop: return tab.desktopMode
+        case .refresh: return tab.autoRefreshInterval != nil
+        default: return false
         }
     }
 
-    /// `remember`: list it under 最近用过 on the "全部功能" page.
-    @MainActor func perform(_ c: ToolbarActionContext, remember: Bool = true) {
+    @MainActor func perform(_ c: ToolbarActionContext) {
         let tab = c.tab, manager = c.manager
         guard available(tab, manager) else { return }
-        if remember { AppServices.shared.prefs.noteRecentTool(rawValue) }
         switch self {
-        case .translate: PageActions.translate(tab)
-        case .reader: c.sheet.wrappedValue = .reader
         case .desktop: tab.toggleDesktopMode()
         case .find: PageActions.findInPage(tab)
         case .hide: PageActions.elementPicker(tab)
@@ -180,6 +154,7 @@ enum SlantAction: String, CaseIterable, Identifiable {
         case .closeTab: manager.close(tab)
         case .closeOthers: manager.closeOthers(than: tab)
         case .home: tab.goHome()
+        case .forward: tab.goForward()
         case .scripts: c.sheet.wrappedValue = .userscripts
         case .sync: c.sheet.wrappedValue = .scriptSync
         case .extensions: c.sheet.wrappedValue = .extensions
@@ -193,65 +168,52 @@ enum SlantAction: String, CaseIterable, Identifiable {
         case .profiles: c.sheet.wrappedValue = .profiles
         case .toolbar: c.showCustomize.wrappedValue = true
         case .settings: c.sheet.wrappedValue = .settings
-        case .dark, .refresh, .commands, .extensionMenu, .video, .autofill: break // choices come from SlantActionMenu
+        case .refresh, .autofill, .video: break // choices open inside the panel, see `page`
         }
     }
 }
 
-/// Rows of the entries that offer choices, read when the menu opens. `run` closes the panel or page
-/// first, then performs the choice.
-@MainActor enum SlantActionMenu {
-    private typealias M = MenuBuilder
+/// Pages of the panel above the address bar.
+enum SlantPage: String {
+    case main, more, arrange
+    case dark, blocking, scripts, extensions, translate, reader
+    case refresh, autofill, video
+}
 
-    static func rows(_ action: SlantAction, tab: BrowserTab, sheet: Binding<BrowserSheet?>, run: @escaping (@escaping () -> Void) -> Void) -> [UIMenuElement] {
-        func item(_ title: String, icon: String? = nil, image: UIImage? = nil, checked: Bool = false, disabled: Bool = false, _ choose: @escaping () -> Void) -> UIAction {
-            M.item(title, icon: icon, image: image, checked: checked, disabled: disabled) { run(choose) }
+/// The six switches. The raw values are the ids stored in PanelLayout.switches.
+enum SlantToggle: String, CaseIterable, Identifiable {
+    case dark, blocking, scripts, extensions, translate, reader
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .dark: return "外观"
+        case .blocking: return "拦截"
+        case .scripts: return "脚本"
+        case .extensions: return "扩展"
+        case .translate: return "翻译"
+        case .reader: return "阅读"
         }
-        switch action {
-        case .dark:
-            let current = tab.siteSettings.darkMode ?? .auto
-            return [
-                item("跟随全局设置", checked: current == .auto) { tab.setPageDarkMode(nil) },
-                item("本网站始终开启", checked: current == .on) { tab.setPageDarkMode(.on) },
-                item("本网站始终关闭", checked: current == .off) { tab.setPageDarkMode(.off) },
-            ]
-        case .refresh:
-            let interval = Int(tab.autoRefreshInterval ?? 0)
-            return [0, 5, 10, 30, 60, 300].map { seconds in
-                item(PageActions.refreshTitle(seconds), checked: interval == seconds) { tab.autoRefreshInterval = seconds == 0 ? nil : TimeInterval(seconds) }
-            } + [item("自定义…") { PageActions.askCustomRefresh(tab) }]
-        case .commands:
-            let commands: [UIMenuElement] = tab.menuCommands.isEmpty
-                ? [M.note("此页面没有脚本命令")]
-                : tab.menuCommands.map { command in item("\(command.title)  ·  \(command.scriptName)") { tab.runMenuCommand(command) } }
-            return commands + [M.section([item("管理用户脚本", icon: "gearshape") { sheet.wrappedValue = .userscripts }])]
-        case .extensionMenu:
-            guard let runtime = tab.profile.extensions else { return [M.note("没有启用的扩展")] }
-            var rows: [UIMenuElement] = runtime.toolbarExtensions.map { ext in
-                item(ext.displayName, image: PageMenuButton.menuImage(ext.actionState(for: tab.numericID).icon ?? ext.icon)) { runtime.performAction(ext, tab: tab) }
-            }
-            let entries = runtime.contextMenuEntries(for: ["page", "all", "frame"], tab: tab, linkURL: nil)
-            if !entries.isEmpty {
-                rows.append(M.section(entries.map { entry in
-                    item(entry.title, image: PageMenuButton.menuImage(entry.image), checked: entry.checked, disabled: !entry.enabled) { entry.run() }
-                }))
-            }
-            if rows.isEmpty { rows = [M.note("没有启用的扩展")] }
-            return rows + [M.section([item("管理扩展", icon: "gearshape") { sheet.wrappedValue = .extensions }])]
-        case .video:
-            return [
-                item("画中画", icon: "pip.enter") { PageActions.videoAction(tab, "pip") },
-                item("全屏", icon: "arrow.up.left.and.arrow.down.right") { PageActions.videoAction(tab, "fullscreen") },
-                item("播放 / 暂停", icon: "playpause") { PageActions.videoAction(tab, "play") },
-            ]
-        case .autofill:
-            return [
-                item("填充密码", icon: "key") { AutofillCoordinator.fillLogin(tab) },
-                item("填充个人信息", icon: "person.text.rectangle") { AutofillCoordinator.fillProfile(tab) },
-            ] + AppServices.shared.autofill.cards.map { card in
-                item("填充 \(card.nickname.isEmpty ? card.masked : card.nickname)", icon: "creditcard") { AutofillCoordinator.fillCard(tab, card: card) }
-            }
-        default: return []
+    }
+    var page: SlantPage { SlantPage(rawValue: rawValue)! }
+    /// Full management page behind a long press; reading options are all in the panel.
+    var sheet: BrowserSheet? {
+        switch self {
+        case .dark: return .darkMode
+        case .blocking: return .adblock
+        case .scripts: return .userscripts
+        case .extensions: return .extensions
+        case .translate: return .translation
+        case .reader: return nil
+        }
+    }
+    @MainActor func isOn(_ site: SlantSite) -> Bool {
+        switch self {
+        case .dark: return site.dark
+        case .blocking: return site.blocking
+        case .scripts: return site.scripts
+        case .extensions: return site.extensions
+        case .translate: return site.translated
+        case .reader: return false
         }
     }
 }
@@ -308,7 +270,8 @@ enum SlantAction: String, CaseIterable, Identifiable {
         tab.profile.siteSettings.update(host, edit)
         reload()
     }
-    private func reload() {
+    func reload() {
+        guard !tab.isHome else { return }
         tab.markInjected(for: URL(string: "about:invalid")!)
         tab.reload()
     }

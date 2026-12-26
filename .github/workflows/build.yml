@@ -205,7 +205,7 @@ jobs:
           T=RikuganUITests/BrowserUITests
           xcodebuild test-without-building -xctestrun "$XCTESTRUN" -destination "platform=iOS Simulator,id=$SIM" \
             -only-testing:$T/testSlantInterface -only-testing:$T/testSlantInterfaceDark \
-            -only-testing:$T/testSwitchInterface -only-testing:$T/testBasicBrowsingUI 2>&1 | tee interface.log | grep -E "error:|Test Case|\*\*"
+            -only-testing:$T/testArrangePanel -only-testing:$T/testSwitchInterface -only-testing:$T/testBasicBrowsingUI 2>&1 | tee interface.log | grep -E "error:|Test Case|\*\*"
       - name: Slanted interface on iPad
         if: ${{ !cancelled() }}
         env:

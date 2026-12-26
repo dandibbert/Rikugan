@@ -166,6 +166,7 @@ struct SlantTabs: View {
                         .accessibilityLabel("在\(title)中新建标签页")
                 }
             }.padding(.top, 8).padding(.bottom, 2)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 240), spacing: 12)], spacing: 14) {
             ForEach(tabs) { tab in
                 SlantTabCard(tab: tab, on: tab.id == manager.activeTabID, select: { manager.select(tab); close() }, remove: { remove(tab) })
                     .id(tab.id)
@@ -177,7 +178,8 @@ struct SlantTabs: View {
                     }
                     .transition(reduced ? .identity : .asymmetric(insertion: .opacity, removal: .modifier(active: SlantToss(on: true), identity: SlantToss(on: false))))
             }
-        }.padding(.bottom, 10)
+            }.padding(.top, 10)
+        }.padding(.bottom, 14)
     }
     private func remove(_ tab: BrowserTab) { withAnimation(Slant.motion(0.2, reduced: reduced)) { manager.close(tab) } }
 
@@ -209,32 +211,47 @@ private struct SlantTabCard: View {
     let select: () -> Void
     let remove: () -> Void
 
+    private var shape: SlantShape { SlantShape(maxLean: 16) }
+
     var body: some View {
-        HStack(spacing: 0) {
+        ZStack(alignment: .topTrailing) {
             Button(action: select) {
-                HStack(spacing: 10) {
-                    if let icon = tab.favicon, !tab.isHome { Image(uiImage: icon).resizable().frame(width: 20, height: 20) }
-                    else { Image(icon: tab.isHome ? "house" : (tab.isPrivate ? "hand.raised" : "globe")).font(.system(size: 16, weight: .semibold)).frame(width: 20) }
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 5) {
-                            if tab.pinned { Image(icon: "pin.fill").font(.system(size: 11)).accessibilityLabel("已固定") }
-                            Text(title).font(.system(size: 16, weight: .bold)).lineLimit(1)
+                // The page picture is an overlay of a fixed slot, so it can never reach (or take
+                // taps from) a neighbouring card.
+                Slant.card.frame(height: 196).frame(maxWidth: .infinity)
+                    .overlay(alignment: .top) {
+                        if let image = tab.thumbnail, !tab.isHome { Image(uiImage: image).resizable().scaledToFill() } else {
+                            Text(tab.isHome ? "新" : String(title.prefix(1)).uppercased()).font(.custom(Slant.fontName, fixedSize: 76))
+                                .foregroundStyle(tab.isPrivate ? Slant.red : Slant.gray).frame(maxHeight: .infinity).padding(.bottom, 48)
                         }
-                        Text(tab.isHome ? "首页" : SlantText.host(tab.url?.absoluteString ?? "")).font(.system(size: 13))
-                            .foregroundStyle(on ? Slant.onBlockSoft : Slant.soft).lineLimit(1)
                     }
-                    Spacer(minLength: 4)
-                    Text(notes).font(.system(size: 12)).foregroundStyle(on ? Slant.onBlockSoft : Slant.soft).lineLimit(1)
-                }.padding(.leading, 22).frame(maxWidth: .infinity, minHeight: 62)
-            }.accessibilityAddTraits(on ? .isSelected : []).accessibilityIdentifier("tabs.card")
-            Button(action: remove) { Image(icon: "xmark").font(.system(size: 14, weight: .black)).frame(width: 48, height: 62) }
-                .accessibilityLabel("关闭 " + title).accessibilityIdentifier(on ? "tabs.close.current" : "tabs.close")
+                    .clipped()
+                    .overlay(alignment: .bottom) { caption }
+                    .clipShape(shape)
+                    .overlay { shape.stroke(on ? Slant.red : Slant.edge, lineWidth: on ? 5 : 2) }
+                    .contentShape(shape)
+            }.accessibilityLabel(title).accessibilityValue(notes).accessibilityAddTraits(on ? .isSelected : []).accessibilityIdentifier("tabs.card")
+            Button(action: remove) {
+                Image(icon: "xmark").font(.system(size: 12, weight: .black)).foregroundStyle(Slant.onBlock).frame(width: 34, height: 28)
+                    .background { SlantBox(fill: Slant.block, stroke: Slant.edge, width: 1) }.frame(width: 48, height: 46).contentShape(Rectangle())
+            }.accessibilityLabel("关闭 " + title).accessibilityIdentifier(on ? "tabs.close.current" : "tabs.close")
         }
-        .foregroundStyle(on ? Slant.onBlock : Slant.ink)
-        .background { SlantBox(fill: on ? Slant.block : Slant.card, stroke: Slant.edge, shadow: on ? Slant.red : nil) }
-        .contentShape(.dragPreview, SlantShape())
-        .padding(.top, 10).padding(.trailing, 8).padding(.bottom, on ? 6 : 0)
+        .contentShape(.dragPreview, shape)
         .contextMenu { TabContextMenu(tab: tab) }
+    }
+    private var caption: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 5) {
+                if tab.pinned { Image(icon: "pin.fill").font(.system(size: 11)).accessibilityLabel("已固定") }
+                if let icon = tab.favicon, !tab.isHome { Image(uiImage: icon).resizable().frame(width: 15, height: 15) }
+                else if tab.isPrivate { Image(icon: "hand.raised").font(.system(size: 12, weight: .bold)) }
+                Text(title).font(.system(size: 14, weight: .bold)).lineLimit(1)
+            }
+            Text(notes.isEmpty ? (tab.isHome ? "首页" : SlantText.host(tab.url?.absoluteString ?? "")) : notes)
+                .font(.system(size: 12)).foregroundStyle(Slant.onBlockSoft).lineLimit(1)
+        }
+        .foregroundStyle(Slant.onBlock).padding(.leading, 20).padding(.trailing, 14)
+        .frame(maxWidth: .infinity, alignment: .leading).frame(height: 48).background(Slant.block)
     }
 
     private var title: String { tab.isHome ? "新标签页" : (tab.title.isEmpty ? SlantText.host(tab.url?.absoluteString ?? "") : tab.title) }

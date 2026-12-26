@@ -234,6 +234,7 @@ struct ToolbarCustomizeView: View {
 
     var body: some View {
         Form {
+            if services.prefs.interfaceStyle == .slant { shortcuts }
             Section {
                 ForEach(0..<ToolbarLayout.slotCount, id: \.self) { index in
                     NavigationLink {
@@ -245,9 +246,9 @@ struct ToolbarCustomizeView: View {
                     }
                 }
             } header: {
-                Text("底部工具栏（从左到右）")
+                Text(services.prefs.interfaceStyle == .slant ? "经典界面的底部工具栏" : "底部工具栏（从左到右）")
             } footer: {
-                Text("必须保留一个“菜单”按钮（设置从这里进入）。")
+                Text(services.prefs.interfaceStyle == .slant ? "给「后退」和「标签页」设置的长按，在斜切界面同样有效。" : "必须保留一个“菜单”按钮（设置从这里进入）。")
             }
             Section {
                 Button("恢复默认布局") { services.prefs.toolbarLayout = .default }
@@ -269,11 +270,77 @@ struct ToolbarCustomizeView: View {
         .pageTitle("工具栏与手势")
     }
 
+    /// The slanted interface's own row under the address bar.
+    @ViewBuilder private var shortcuts: some View {
+        let row = services.prefs.activeShortcutRow
+        Section {
+            Toggle("显示快捷按钮", isOn: $services.prefs.showShortcutRow)
+            if services.prefs.showShortcutRow {
+                ForEach(0..<ShortcutRow.slotCount, id: \.self) { index in
+                    NavigationLink { ShortcutSlotEditor(index: index) } label: {
+                        LabeledContent("快捷按钮 \(index + 1)") {
+                            Text(QuickActions.title(row.buttons[index]) + (row.longPress[index] == .none ? "" : " · 长按" + QuickActions.title(row.longPress[index]))).lineLimit(1)
+                        }
+                    }
+                }
+                Button("恢复默认快捷按钮") { services.prefs.shortcutRow = ShortcutRow() }
+            }
+        } header: { Text("地址栏旁的快捷按钮") } footer: {
+            Text("iPhone 上在地址栏下面单独一排，iPad 上在地址栏右边。面板里的工具在面板中长按就能排布。")
+        }
+    }
+
     private func slotSummary(_ index: Int) -> String {
         let button = layout.buttons[index]
         let long = layout.longPress[index]
         guard button != .pageMenu, long != .none else { return QuickActions.title(button) }
         return QuickActions.title(button) + " · 长按" + QuickActions.title(long)
+    }
+}
+
+/// One of the slanted interface's shortcut buttons.
+struct ShortcutSlotEditor: View {
+    let index: Int
+    @EnvironmentObject private var services: AppServices
+
+    var body: some View {
+        let row = services.prefs.activeShortcutRow
+        Form {
+            Section("按钮") {
+                ForEach(ToolbarAction.assignable.filter { $0 != .pageMenu }) { action in
+                    choice(QuickActions.title(action), selected: row.buttons[index] == action) {
+                        var next = row
+                        // Already in the row: the two buttons change places.
+                        if let other = next.buttons.firstIndex(of: action) { next.buttons.swapAt(index, other); next.longPress.swapAt(index, other) }
+                        else { next.buttons[index] = action }
+                        services.prefs.shortcutRow = next
+                    }
+                }
+            }
+            Section("长按") {
+                ForEach([ToolbarAction.none] + ToolbarAction.assignable.filter { $0 != .pageMenu }) { action in
+                    choice(action == .none ? standard(row.buttons[index]) : QuickActions.title(action), selected: row.longPress[index] == action) {
+                        var next = row
+                        next.longPress[index] = action
+                        services.prefs.shortcutRow = next
+                    }
+                }
+            }
+        }
+        .pageTitle("快捷按钮 \(index + 1)")
+    }
+    private func standard(_ button: ToolbarAction) -> String {
+        switch button {
+        case .forward, .back: return "默认（历史记录）"
+        case .newTab: return "默认（标签页操作）"
+        case .darkMode: return "默认（外观详情）"
+        default: return "默认（打开这里的设置）"
+        }
+    }
+    private func choice(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack { Text(title).foregroundStyle(.primary); Spacer(); if selected { Image(icon: "checkmark").foregroundStyle(.tint) } }.contentShape(Rectangle())
+        }.accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 

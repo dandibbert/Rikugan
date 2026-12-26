@@ -39,6 +39,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             #if DEBUG
             DesignPreview.seedIfNeeded()
             DesignPreview.applyInterface()
+            DesignPreview.seedPanelSample()
             #endif
         }
         return true

@@ -75,8 +75,12 @@ public struct Preferences: Codable, Equatable {
         URLShortcut(keyword: "yt", template: "https://www.youtube.com/results?search_query={query}"),
     ]
     public var interfaceStyle: InterfaceStyle = .slant
-    /// Last used entries of the slanted interface's "全部功能" page, newest first.
-    public var recentTools: [String] = []
+    /// Slanted interface: the arranged panel and the one-tap buttons under the address bar.
+    public var panelLayout: PanelLayout = .default
+    public var showShortcutRow = true
+    /// nil until changed: follows the classic toolbar's own buttons.
+    public var shortcutRow: ShortcutRow?
+    public var activeShortcutRow: ShortcutRow { shortcutRow?.normalized ?? ShortcutRow(classic: toolbarLayout) }
     public var toolbarPosition: ToolbarPosition = .bottom
     public var quickActions: [ToolbarAction] = [.darkMode]
     public var toolbarLayout: ToolbarLayout = .default
@@ -145,11 +149,6 @@ public struct Preferences: Codable, Equatable {
 
     public init() {}
 
-    /// Newest first, no repeats, at most six.
-    public mutating func noteRecentTool(_ id: String) {
-        recentTools = Array(([id] + recentTools.filter { $0 != id }).prefix(6))
-    }
-
     public var allEngines: [SearchEngine] { SearchEngine.builtIn + customEngines }
     public var searchEngine: SearchEngine { allEngines.first { $0.id == searchEngineID } ?? SearchEngine.builtIn[0] }
 
@@ -166,7 +165,9 @@ public struct Preferences: Codable, Equatable {
         searchSuggestions = v("searchSuggestions", searchSuggestions)
         shortcuts = v("shortcuts", shortcuts)
         interfaceStyle = v("interfaceStyle", interfaceStyle)
-        recentTools = v("recentTools", recentTools)
+        panelLayout = v("panelLayout", panelLayout).normalized
+        showShortcutRow = v("showShortcutRow", showShortcutRow)
+        shortcutRow = v("shortcutRow", shortcutRow)
         toolbarPosition = v("toolbarPosition", toolbarPosition)
         quickActions = v("quickActions", quickActions)
         // Older settings only had the single quick-action slot: carry it into the layout.

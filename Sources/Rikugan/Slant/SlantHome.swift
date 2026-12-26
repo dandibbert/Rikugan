@@ -121,7 +121,7 @@ struct SlantHome: View {
         let style = [1, 0, 2, 0, 2, 0, 1, 2][index % 8]
         return Button { if let url = URL(string: site.url) { tab.load(url) } } label: {
             VStack(spacing: 7) {
-                Text(String(site.title.prefix(1)).uppercased()).font(.custom(Slant.fontName, fixedSize: 32))
+                SiteMark(title: site.title, urlString: site.url, isPrivate: tab.isPrivate)
                     .foregroundStyle(style == 2 ? Slant.ink : Slant.onBlock).frame(maxWidth: .infinity).frame(height: 54)
                     .background { SlantBox(fill: [Slant.block, Slant.red, Slant.card][style], stroke: style == 1 ? nil : Slant.edge) }
                 Text(site.title).font(.system(size: 13)).lineLimit(1)
@@ -183,5 +183,20 @@ struct SlantHome: View {
     }
     private var wallpaper: UIImage? {
         services.prefs.wallpaperFileName.flatMap { UIImage(contentsOfFile: AppPaths.wallpapers.appendingPathComponent($0).path) }
+    }
+}
+
+/// A site's icon, or its first letter until (or unless) there is one.
+private struct SiteMark: View {
+    let title: String
+    let urlString: String
+    let isPrivate: Bool
+    @State private var icon: UIImage?
+    var body: some View {
+        Group {
+            if let icon { Image(uiImage: icon).resizable().scaledToFit().frame(width: 32, height: 32) }
+            else { Text(String(title.prefix(1)).uppercased()).font(.custom(Slant.fontName, fixedSize: 32)) }
+        }
+        .task(id: urlString) { icon = await (isPrivate ? FaviconCache.privateSession : .shared).siteIcon(for: urlString) }
     }
 }

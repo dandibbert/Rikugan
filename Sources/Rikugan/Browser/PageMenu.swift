@@ -11,24 +11,14 @@ struct PageMenuButton: View {
     @EnvironmentObject private var autofill: AutofillStore
     @Binding var sheet: BrowserSheet?
     @Binding var importKind: BrowserView.ImportKind?
-    /// Slanted interface: the same menu on a long press of 「六」, over the page.
-    struct LongPress { var value: String; var tap: @MainActor () -> Void; var opening: @MainActor () -> Void }
-    var longPress: LongPress?
 
     private var siteDark: TriState? { tab.profile.siteSettings.settings(for: tab.host).darkMode }
 
     var body: some View {
         // Built when it opens (see DeferredMenuButton): the tab publishes script, extension and
         // media changes all the time, and a SwiftUI Menu rebuilt while open wraps and jumps.
-        if let longPress {
-            DeferredMenuArea(accessibilityLabel: "六项开关，长按打开菜单", accessibilityIdentifier: "slant.six", accessibilityValue: longPress.value, tap: longPress.tap) {
-                DispatchQueue.main.async { longPress.opening() }
-                return topLevel()
-            }
-        } else {
-            DeferredMenuButton(icon: "ellipsis.circle", accessibilityLabel: "更多", accessibilityIdentifier: "pageMenu") { topLevel() }
-                .fixedSize()
-        }
+        DeferredMenuButton(icon: "ellipsis.circle", accessibilityLabel: "更多", accessibilityIdentifier: "pageMenu") { topLevel() }
+            .fixedSize()
     }
 
     private typealias M = MenuBuilder
@@ -160,7 +150,7 @@ struct PageMenuButton: View {
     }
 
     /// Extension icons at menu size (the SwiftUI menu used the same 22 pt thumbnail).
-    static func menuImage(_ image: UIImage?) -> UIImage? {
+    private static func menuImage(_ image: UIImage?) -> UIImage? {
         guard let image else { return Icons.uiImage("puzzlepiece.extension") }
         return image.preparingThumbnail(of: CGSize(width: 22, height: 22)) ?? image
     }

@@ -136,7 +136,7 @@ final class BrowserUITests: XCTestCase {
     private func walkSlant(dark: Bool) {
         let app = XCUIApplication()
         let prefix = dark ? "slant-dark-" : "slant-"
-        app.launchArguments = ["-RikuganInterface", "slant"] + (dark ? ["-RikuganDesignDark"] : [])
+        app.launchArguments = ["-RikuganInterface", "slant", "-RikuganPanelSample"] + (dark ? ["-RikuganDesignDark"] : [])
         app.launch()
         XCTAssertTrue(any(app, "slant.six").waitForExistence(timeout: 30))
         // An earlier test may have left a page open.
@@ -156,23 +156,7 @@ final class BrowserUITests: XCTestCase {
         XCTAssertEqual(field.value as? String, "example.com")
         field.typeText("\n")
         sleep(6); shoot(app, prefix + "2-page")
-
-        // A long press opens the classic menu over the page.
-        any(app, "slant.six").press(forDuration: 1.2)
-        XCTAssertTrue(app.buttons["网页工具"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["脚本 / 扩展 / 拦截"].exists)
-        sleep(1); shoot(app, prefix + "2-menu")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.12)).tap(); sleep(1)
-
-        // So does the script switch, with its manager.
-        tap(app, "slant.six")
-        XCTAssertTrue(any(app, "tray.scripts").waitForExistence(timeout: 10)); sleep(1)
-        any(app, "tray.scripts").press(forDuration: 1.2)
-        XCTAssertTrue(app.buttons["管理用户脚本"].waitForExistence(timeout: 10))
-        app.buttons["管理用户脚本"].tap()
-        XCTAssertTrue(any(app, "addons.扩展").waitForExistence(timeout: 10)); sleep(1)
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)))
-        sleep(2)
+        XCTAssertTrue(any(app, "shortcut.darkMode").exists)
 
         tap(app, "slant.six")
         XCTAssertTrue(any(app, "tray.blocking").waitForExistence(timeout: 10))
@@ -184,23 +168,41 @@ final class BrowserUITests: XCTestCase {
         blocking.tap(); sleep(2)
         XCTAssertEqual(blocking.value as? String ?? "", before)
 
-        // Every page tool of the classic menu is one tap away here.
-        for id in ["privateTab", "find", "share", "addBookmark", "desktop", "hide", "media", "images", "commands", "extensionMenu", "video",
-                   "autofill", "refresh", "site", "console", "pdf", "print", "qrCode", "bookmarks", "history", "downloads", "settings"] {
-            XCTAssertTrue(any(app, "tray." + id).exists, "tray." + id)
+        // Script commands: two taps to reach, and the panel stays open to switch several in a row.
+        tap(app, "detail.scripts")
+        XCTAssertTrue(any(app, "command.自动翻页：关").waitForExistence(timeout: 10))
+        sleep(1); shoot(app, prefix + "4-scripts")
+        let place = any(app, "command.自动翻页：关").frame
+        tap(app, "command.自动翻页：关")
+        XCTAssertTrue(any(app, "command.自动翻页：开").waitForExistence(timeout: 10))
+        XCTAssertEqual(any(app, "command.自动翻页：开").frame.minX, place.minX, accuracy: 2)
+        tap(app, "command.跳到下一章")
+        tap(app, "command.自动翻页：开")
+        XCTAssertTrue(any(app, "command.自动翻页：关").waitForExistence(timeout: 10))
+        // One script can be switched off without leaving, and back on.
+        tap(app, "script.网页小工具")
+        XCTAssertTrue(any(app, "command.自动翻页：关").waitForNonExistence(timeout: 10))
+        tap(app, "script.网页小工具")
+        XCTAssertTrue(any(app, "command.自动翻页：关").waitForExistence(timeout: 20))
+        tap(app, "tray.back")
+        for page in ["dark", "blocking", "extensions", "translate", "reader"] {
+            tap(app, "detail." + page); sleep(1); shoot(app, prefix + "4-" + page); tap(app, "tray.back")
         }
-        tap(app, "tray.refresh")
-        XCTAssertTrue(app.buttons["自定义…"].waitForExistence(timeout: 10))
-        sleep(1); shoot(app, prefix + "3-menu")
-        app.buttons["30 秒"].tap(); sleep(2)
-        tap(app, "slant.six"); tap(app, "tray.refresh")
-        XCTAssertTrue(app.buttons["关闭"].waitForExistence(timeout: 10))
-        app.buttons["关闭"].tap(); sleep(2)
+        tap(app, "tray.refresh"); XCTAssertTrue(any(app, "refresh.10").waitForExistence(timeout: 10)); sleep(1); shoot(app, prefix + "4-refresh")
+        tap(app, "tray.back")
+        tap(app, "tray.more"); sleep(1); shoot(app, prefix + "4-more")
+        tap(app, "tray.back"); sleep(1)
 
-        tap(app, "slant.six"); tap(app, "tray.everything")
-        sleep(2); shoot(app, prefix + "4-everything")
-        for group in ["提取", "标签", "能力", "资料", "我的", "页面"] { tap(app, "category." + group) }
-        tap(app, "action.find")
+        // A long press opens the matching management page.
+        any(app, "tray.scripts").press(forDuration: 0.9)
+        XCTAssertTrue(any(app, "addons.扩展").waitForExistence(timeout: 10))
+        sleep(1); shoot(app, prefix + "7-scripts")
+        tap(app, "addons.扩展"); sleep(1); shoot(app, prefix + "8-extensions")
+        tap(app, "addons.拦截"); sleep(1); shoot(app, prefix + "9-blocking")
+        app.buttons["完成"].firstMatch.tap()
+        tap(app, "slant.six")
+
+        tap(app, "tray.find")
         XCTAssertTrue(any(app, "findField").waitForExistence(timeout: 10))
         sleep(1); shoot(app, prefix + "5-find")
         app.buttons["完成"].firstMatch.tap()
@@ -220,23 +222,52 @@ final class BrowserUITests: XCTestCase {
         XCTAssertLessThan(cards.count, count)
         tap(app, "tabs.done")
 
-        tap(app, "slant.six"); tap(app, "tray.everything"); tap(app, "category.能力"); tap(app, "action.scripts")
-        XCTAssertTrue(any(app, "addons.扩展").waitForExistence(timeout: 10))
-        sleep(1); shoot(app, prefix + "7-scripts")
-        tap(app, "addons.扩展"); sleep(1); shoot(app, prefix + "8-extensions")
-        tap(app, "addons.拦截"); sleep(1); shoot(app, prefix + "9-blocking")
         app.terminate()
     }
 
     func testSlantInterface() throws { walkSlant(dark: false) }
     func testSlantInterfaceDark() throws { walkSlant(dark: true) }
 
+    /// Holding a tool starts arranging; dragging reorders, hides, brings back and files under 更多.
+    func testArrangePanel() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-RikuganInterface", "slant", "-RikuganPanelSample"]
+        app.launch()
+        tap(app, "slant.six", 30)
+        XCTAssertTrue(any(app, "tray.bookmarks").waitForExistence(timeout: 10)); sleep(1)
+        func inside(_ zone: String, _ id: String) -> Bool { any(app, "zone." + zone).descendants(matching: .any).matching(identifier: "chip." + id).firstMatch.exists }
+        func drag(_ id: String, to target: XCUICoordinate) {
+            any(app, id).press(forDuration: 0.7, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 0.4); sleep(1)
+        }
+        func middle(_ id: String) -> XCUICoordinate { any(app, id).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)) }
+
+        any(app, "tray.bookmarks").press(forDuration: 0.9)
+        XCTAssertTrue(any(app, "arrange.done").waitForExistence(timeout: 10)); sleep(1); shoot(app, "arrange-1")
+        drag("chip.newTab", to: middle("chip.find"))
+        XCTAssertGreaterThan(any(app, "chip.newTab").frame.midX, any(app, "chip.find").frame.midX)
+        drag("chip.privateTab", to: any(app, "zone.hidden").coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+        XCTAssertTrue(inside("hidden", "privateTab"))
+        shoot(app, "arrange-2")
+        drag("chip.privateTab", to: middle("chip.share"))
+        XCTAssertTrue(inside("main", "privateTab"))
+        drag("chip.share", to: any(app, "zone.more").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)))
+        XCTAssertTrue(inside("more", "share"))
+        tap(app, "arrange.done"); sleep(1)
+        XCTAssertFalse(any(app, "tray.share").exists)
+        tap(app, "tray.more")
+        XCTAssertTrue(any(app, "tray.share").waitForExistence(timeout: 10))
+        tap(app, "tray.arrange"); tap(app, "arrange.reset"); sleep(1)
+        XCTAssertTrue(inside("main", "share"))
+        tap(app, "arrange.done")
+        app.terminate()
+    }
+
     /// 设置 → 界面风格 switches both ways without relaunching.
     func testSwitchInterface() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-RikuganInterface", "slant"]
         app.launch()
-        tap(app, "slant.six", 30); tap(app, "tray.everything"); tap(app, "category.我的"); tap(app, "action.settings")
+        tap(app, "slant.six", 30); tap(app, "tray.settings")
         XCTAssertTrue(app.buttons["经典"].waitForExistence(timeout: 10))
         sleep(1); shoot(app, "slant-settings")
         app.buttons["经典"].tap()

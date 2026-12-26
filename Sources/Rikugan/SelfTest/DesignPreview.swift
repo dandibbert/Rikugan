@@ -37,6 +37,35 @@ import SwiftUI
         AppServices.shared.prefs.interfaceStyle = style
     }
 
+    /// `-RikuganPanelSample`: a script for example.com whose first command shows its state in its
+    /// own title, the way real scripts do (unregister, register again).
+    static func seedPanelSample() {
+        guard ProcessInfo.processInfo.arguments.contains("-RikuganPanelSample") else { return }
+        AppServices.shared.prefs.panelLayout = .default
+        let store = AppServices.shared.profile.userscripts
+        guard !store.scripts.contains(where: { $0.name == "网页小工具" }) else { return }
+        let source = """
+        // ==UserScript==
+        // @name         网页小工具
+        // @namespace    https://rikugan.local/panel
+        // @version      1.0
+        // @match        *://example.com/*
+        // @grant        GM_registerMenuCommand
+        // @grant        GM_unregisterMenuCommand
+        // ==/UserScript==
+        let on = false, id;
+        function show() {
+          id = GM_registerMenuCommand(on ? "自动翻页：开" : "自动翻页：关", () => { GM_unregisterMenuCommand(id); on = !on; show(); });
+        }
+        show();
+        GM_registerMenuCommand("跳到下一章", () => {});
+        GM_registerMenuCommand("打开脚本设置", () => {});
+        """
+        _ = try? store.install(source: source, sourceURL: nil, requires: [:], resources: [:], enabled: true)
+        let other = source.components(separatedBy: "\n").prefix(8).joined(separator: "\n").replacingOccurrences(of: "网页小工具", with: "图片放大").replacingOccurrences(of: "/panel", with: "/zoom")
+        _ = try? store.install(source: other, sourceURL: nil, requires: [:], resources: [:], enabled: false)
+    }
+
     static func seedIfNeeded() {
         guard screen != nil else { return }
         let store = AppServices.shared.profile.userscripts

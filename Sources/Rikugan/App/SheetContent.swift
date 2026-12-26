@@ -55,6 +55,8 @@ struct SheetContent: View {
         case .translate: EmptyView()
         case .profiles: NavigationStack { ProfilesView() }
         case .scriptSync: NavigationStack { ScriptSyncSettingsView() }
+        case .darkMode: NavigationStack { DarkModeSettingsView() }
+        case .translation: NavigationStack { TranslationSettingsView() }
         case .selfTest: SelfTestView()
         }
     }
