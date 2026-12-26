@@ -236,10 +236,10 @@ final class BrowserUITests: XCTestCase {
         tap(app, "slant.six", 30)
         XCTAssertTrue(any(app, "tray.bookmarks").waitForExistence(timeout: 10)); sleep(1)
         func inside(_ zone: String, _ id: String) -> Bool { any(app, "zone." + zone).descendants(matching: .any).matching(identifier: "chip." + id).firstMatch.exists }
-        func drag(_ id: String, to target: XCUICoordinate) {
-            any(app, id).press(forDuration: 0.7, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 0.4); sleep(1)
-        }
         func middle(_ id: String) -> XCUICoordinate { any(app, id).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)) }
+        func drag(_ id: String, to target: XCUICoordinate) {
+            middle(id).press(forDuration: 0.7, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 0.4); sleep(1)
+        }
 
         any(app, "tray.bookmarks").press(forDuration: 0.9)
         XCTAssertTrue(any(app, "arrange.done").waitForExistence(timeout: 10)); sleep(1); shoot(app, "arrange-1")
