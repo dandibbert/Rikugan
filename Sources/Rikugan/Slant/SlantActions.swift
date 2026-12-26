@@ -226,7 +226,7 @@ enum SlantAction: String, CaseIterable, Identifiable {
                 : tab.menuCommands.map { command in item("\(command.title)  ·  \(command.scriptName)") { tab.runMenuCommand(command) } }
             return commands + [M.section([item("管理用户脚本", icon: "gearshape") { sheet.wrappedValue = .userscripts }])]
         case .extensionMenu:
-            let runtime = tab.profile.extensions
+            guard let runtime = tab.profile.extensions else { return [M.note("没有启用的扩展")] }
             var rows: [UIMenuElement] = runtime.toolbarExtensions.map { ext in
                 item(ext.displayName, image: PageMenuButton.menuImage(ext.actionState(for: tab.numericID).icon ?? ext.icon)) { runtime.performAction(ext, tab: tab) }
             }
