@@ -199,7 +199,7 @@ final class BrowserUITests: XCTestCase {
         sleep(1); shoot(app, prefix + "7-scripts")
         tap(app, "addons.扩展"); sleep(1); shoot(app, prefix + "8-extensions")
         tap(app, "addons.拦截"); sleep(1); shoot(app, prefix + "9-blocking")
-        app.buttons["完成"].firstMatch.tap()
+        tap(app, "sheet.done"); sleep(1)
         tap(app, "slant.six")
 
         tap(app, "tray.find")

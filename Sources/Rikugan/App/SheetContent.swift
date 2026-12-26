@@ -42,7 +42,7 @@ struct SheetContent: View {
             if slant { SlantAddons(initial: item, importKind: $importKind) } else { classicAddons }
         case .bookmarks: BookmarksAndHistoryView(initialTab: 0)
         case .history: BookmarksAndHistoryView(initialTab: 1)
-        case .downloads: NavigationStack { DownloadsView() }
+        case .downloads: NavigationStack { DownloadsView().modifier(SheetDone()) }
         case .tabs: TabSwitcherView()
         case .media: if let tab = manager.activeTab { MediaSnifferView(tab: tab) }
         case .images: if let tab = manager.activeTab { ImageGalleryView(tab: tab) }
@@ -53,10 +53,10 @@ struct SheetContent: View {
         case .qrCode(let text): QRCodeSheet(text: text)
         case .pageTools: EmptyView()
         case .translate: EmptyView()
-        case .profiles: NavigationStack { ProfilesView() }
-        case .scriptSync: NavigationStack { ScriptSyncSettingsView() }
-        case .darkMode: NavigationStack { DarkModeSettingsView() }
-        case .translation: NavigationStack { TranslationSettingsView() }
+        case .profiles: NavigationStack { ProfilesView().modifier(SheetDone()) }
+        case .scriptSync: NavigationStack { ScriptSyncSettingsView().modifier(SheetDone()) }
+        case .darkMode: NavigationStack { DarkModeSettingsView().modifier(SheetDone()) }
+        case .translation: NavigationStack { TranslationSettingsView().modifier(SheetDone()) }
         case .selfTest: SelfTestView()
         }
     }

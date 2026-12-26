@@ -146,6 +146,10 @@ private struct HoldToDrag: UIViewRepresentable {
         guard recognizer.state == .possible else { return } // never touch a running drag
         context.coordinator.apply()
     }
+    /// True from the moment a tile is picked up until just after it is let go, so lifting the finger
+    /// never also counts as a tap on the tool under it.
+    @MainActor static var holding = false
+
     static func dismantleUIView(_ view: Anchor, coordinator: Coordinator) { coordinator.recognizer.view?.removeGestureRecognizer(coordinator.recognizer) }
 
     final class Anchor: UIView {
@@ -174,17 +178,19 @@ private struct HoldToDrag: UIViewRepresentable {
             return start != nil
         }
         func apply() { recognizer.minimumPressDuration = owner.delay; recognizer.isEnabled = owner.enabled }
+        // The panel's own buttons track the same touch; without this they keep the hold from starting.
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
         @objc private func changed() {
             guard let window = recognizer.view else { return }
             let point = recognizer.location(in: window)
             switch recognizer.state {
-            case .began: if let start { owner.began(start, point) }
+            case .began: HoldToDrag.holding = true; if let start { owner.began(start, point) }
             case .changed: owner.moved(point)
             case .ended: owner.ended(point)
             default: owner.ended(nil)
             }
             // Settings that arrived during the drag were held back.
-            if [.ended, .cancelled, .failed].contains(recognizer.state) { DispatchQueue.main.async { [weak self] in self?.apply() } }
+            if [.ended, .cancelled, .failed].contains(recognizer.state) { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in HoldToDrag.holding = false; self?.apply() } }
         }
     }
 }
@@ -231,7 +237,7 @@ private struct SlantTray: View {
     var body: some View {
         Group {
             switch page {
-            case .main: ViewThatFits(in: .vertical) { mainPage; ScrollView(showsIndicators: false) { mainPage } }
+            case .main: ViewThatFits(in: .vertical) { mainPage; ScrollView(showsIndicators: false) { mainPage }.scrollDisabled(dragged != nil) }
             case .more: morePage
             case .arrange: arrangePage
             case .dark: detail("外观", manage: ("全局设置", .darkMode)) { darkPage }
@@ -258,7 +264,7 @@ private struct SlantTray: View {
             }.contentShape(Rectangle())
         }
         .onAppear { arrived = true; findScripts(); trackCommands() }
-        .onChange(of: tab.url) { _, _ in findScripts() }
+        .onChange(of: tab.url) { old, new in if old?.host != new?.host { pageScripts = [] }; findScripts() }
         .onChange(of: userscripts.scripts.count) { _, _ in findScripts() }
         .onChange(of: tab.injectedScripts) { _, _ in findScripts() }
         .onChange(of: tab.menuCommands) { _, _ in trackCommands() }
@@ -286,7 +292,7 @@ private struct SlantTray: View {
             }.padding(.horizontal, 5)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: columns), spacing: 1) {
                 ForEach(Array(tools(.main).enumerated()), id: \.element.id) { index, action in tool(action, prominent: index < columns) }
-                Button { page = .more } label: { ToolLabel(title: "更多", symbol: "square.stack.3d.up").modifier(ToolTile(prominent: tools(.main).count < columns)) }
+                Button { if !HoldToDrag.holding { page = .more } } label: { ToolLabel(title: "更多", symbol: "ellipsis.circle").modifier(ToolTile(prominent: tools(.main).count < columns)) }
                     .accessibilityIdentifier("tray.more").tileFrame("tile.more")
             }
         }
@@ -295,6 +301,7 @@ private struct SlantTray: View {
 
     private func tool(_ action: SlantAction, prominent: Bool = false) -> some View {
         Button {
+            if HoldToDrag.holding { return }
             if let target = action.page { page = target }
             else if action == .desktop { tab.toggleDesktopMode() } // its state shows here, so stay
             else { leave { action.perform(context) } }
@@ -379,7 +386,7 @@ private struct SlantTray: View {
             switch tab.translation {
             case .translating: return "正在翻译"
             case .translated(let original): return original ? "看译文" : "看原文"
-            default: return "译成" + TranslationLanguage.name(for: services.prefs.translationTargetLanguage)
+            default: return TranslationLanguage.name(for: services.prefs.translationTargetLanguage)
             }
         case .reader: return tab.isHome ? "要先开网页" : "只看正文"
         }
@@ -421,7 +428,7 @@ private struct SlantTray: View {
                         .accessibilityElement(children: .ignore).accessibilityLabel(item.title).accessibilityIdentifier("chip.switch." + item.rawValue)
                 }
             }.padding(.horizontal, 4)
-            ViewThatFits(in: .vertical) { zones; ScrollView(showsIndicators: false) { zones } }.layoutPriority(-1)
+            ViewThatFits(in: .vertical) { zones; ScrollView(showsIndicators: false) { zones }.scrollDisabled(dragged != nil) }.layoutPriority(-1)
             zone(.hidden, "不显示", "随时可以拖回来")
         }
     }
@@ -441,7 +448,7 @@ private struct SlantTray: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: columns), spacing: 0) {
                 ForEach(Array(tools(zone).enumerated()), id: \.element.id) { index, action in chip(action, prominent: zone == .main && index < columns) }
                 if zone == .main {
-                    ToolLabel(title: "更多", symbol: "square.stack.3d.up").modifier(ToolTile(prominent: tools(.main).count < columns)).opacity(0.45).tileFrame("tile.more")
+                    ToolLabel(title: "更多", symbol: "ellipsis.circle").modifier(ToolTile(prominent: tools(.main).count < columns)).opacity(0.45).tileFrame("tile.more")
                         .accessibilityElement(children: .ignore).accessibilityLabel("更多，固定在最后")
                 }
             }
@@ -484,8 +491,9 @@ private struct SlantTray: View {
                 }
             }
             // At most about half of the page area, so the page stays in view.
-            ViewThatFits(in: .vertical) { VStack(spacing: 0) { content() }; ScrollView { VStack(spacing: 0) { content() } } }
-                .frame(maxHeight: max(150, height * (verticalSizeClass == .compact ? 0.6 : 0.5)))
+            AtMost(height: max(150, height * (verticalSizeClass == .compact ? 0.6 : 0.5))) {
+                ViewThatFits(in: .vertical) { VStack(spacing: 0) { content() }; ScrollView { VStack(spacing: 0) { content() } } }
+            }
         }.padding(.horizontal, 2)
     }
     private func line(_ title: String, _ detail: String = "", icon: UIImage? = nil, on: Bool? = nil, id: String = "", flip: @escaping () -> Void = {}) -> some View {
@@ -523,10 +531,16 @@ private struct SlantTray: View {
 
     private func findScripts() {
         let url = tab.isHome ? nil : tab.url, running = tab.injectedScripts
-        pageScripts = userscripts.scripts.filter { script in
+        let found = userscripts.scripts.filter { script in
             guard let url else { return true }
             return running.contains(script.id) || script.metadata.matches(url)
-        }.map(\.id)
+        }
+        // Scripts with commands first, switched-off ones last. The order then holds while the panel
+        // is open, so nothing moves away from the finger when a script is switched.
+        let withCommands = Set(tab.menuCommands.map(\.scriptID))
+        func rank(_ script: InstalledUserScript) -> Int { withCommands.contains(script.id) ? 0 : (running.contains(script.id) ? 1 : (script.enabled ? 2 : 3)) }
+        let kept = pageScripts.filter { id in found.contains { $0.id == id } }
+        pageScripts = kept + (0...3).flatMap { level in found.filter { rank($0) == level && !kept.contains($0.id) }.map(\.id) }
     }
     private func trackCommands() {
         for command in tab.menuCommands { knownCommands[command.id] = command }
@@ -703,6 +717,17 @@ private struct SlantTray: View {
             block("全屏") { leave { PageActions.videoAction(tab, "fullscreen") } }
             block("播放 / 暂停") { PageActions.videoAction(tab, "play") }
         }.disabled(tab.isHome)
+    }
+}
+
+/// As tall as its content, up to a limit. (A frame with maxHeight grows to the limit instead.)
+private struct AtMost: Layout {
+    let height: CGFloat
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews.first?.sizeThatFits(ProposedViewSize(width: proposal.width, height: min(proposal.height ?? height, height))) ?? .zero
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 }
 

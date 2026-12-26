@@ -20,9 +20,9 @@ struct SlantAddons: View {
         VStack(spacing: 0) {
             Group {
                 switch page {
-                case 0: NavigationStack { UserscriptManagerView(importKind: $importKind) }
-                case 1: NavigationStack { ExtensionManagerView(importKind: $importKind) }
-                default: NavigationStack { AdBlockSettingsView() }
+                case 0: NavigationStack { UserscriptManagerView(importKind: $importKind).modifier(SheetDone()) }
+                case 1: NavigationStack { ExtensionManagerView(importKind: $importKind).modifier(SheetDone()) }
+                default: NavigationStack { AdBlockSettingsView().modifier(SheetDone()) }
                 }
             }
             HStack(spacing: 2) {
@@ -51,5 +51,14 @@ struct SlantAddons: View {
             .contentShape(Rectangle())
         }
         .accessibilityLabel(title).accessibilityValue(detail).accessibilityAddTraits(on ? .isSelected : []).accessibilityIdentifier("addons." + title)
+    }
+}
+
+/// 完成 on the first page of a sheet that would otherwise only close by swiping it down.
+struct SheetDone: ViewModifier {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.slant) private var slant
+    func body(content: Content) -> some View {
+        content.toolbar { if slant { ToolbarItem(placement: .topBarLeading) { Button("完成") { dismiss() }.accessibilityIdentifier("sheet.done") } } }
     }
 }
